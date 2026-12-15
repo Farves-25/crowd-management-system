@@ -29,7 +29,9 @@ export class ApiService {
   private readonly cache = new Map<string, Observable<unknown>>();
 
   sites(): Observable<Site[]> {
-    return this.http.get<Site[]>(`${this.base}/sites`).pipe(map((s) => (Array.isArray(s) ? s : [])));
+    return this.http
+      .get<Site[]>(`${this.base}/sites`)
+      .pipe(map((s) => (Array.isArray(s) ? s : [])));
   }
 
   footfall(body: RangeRequest): Observable<FootfallResponse> {

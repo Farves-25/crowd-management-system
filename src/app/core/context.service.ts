@@ -23,7 +23,9 @@ export class ContextService {
     const list = this.sites();
     return list.find((s) => s.siteId === this.selectedSiteId()) ?? list[0] ?? null;
   });
-  readonly timezone = computed(() => this.site()?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
+  readonly timezone = computed(
+    () => this.site()?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+  );
 
   /** Selected day (YYYY-MM-DD); null means "today in the site's timezone". */
   private readonly pickedDate = signal<string | null>(null);

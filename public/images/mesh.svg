@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 1000" preserveAspectRatio="xMidYMid slice" fill="none" stroke="#5fd0c6" stroke-opacity=".16" stroke-width="1.2">
+  <path d="M-20 300 210 150 240 480 90 560 -20 300"/>
+  <path d="M210 150 140 -10"/>
+  <path d="M90 560 -20 690 160 820 240 700 90 560"/>
+  <path d="M240 480 240 700"/>
+  <path d="M160 820 60 1010"/>
+  <path d="M160 820 260 960"/>
+  <path d="M-20 690 -20 1010"/>
+  <path d="M90 560 160 820"/>
+  <path d="M-20 520 90 560"/>
+  <path d="M210 150 90 560"/>
+  <path d="M40 380 240 480"/>
+  <path d="M-20 860 160 820"/>
+</svg>

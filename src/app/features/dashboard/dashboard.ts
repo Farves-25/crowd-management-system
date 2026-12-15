@@ -1,19 +1,50 @@
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { ChartData, ChartOptions } from 'chart.js';
-import { Observable, catchError, concat, filter, finalize, map, merge, of, switchMap, tap } from 'rxjs';
+import {
+  Observable,
+  catchError,
+  concat,
+  filter,
+  finalize,
+  map,
+  merge,
+  of,
+  switchMap,
+  tap,
+} from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { ContextService } from '../../core/context.service';
+import { I18nKey, I18nService } from '../../core/i18n.service';
 import { DemographicsBucket, OccupancyBucket, Site } from '../../core/models';
 import { SocketService } from '../../core/socket.service';
-import { DAY, addDays, dayWindow, formatInZone, formatMinutes, zonedMidnight } from '../../core/time';
-import { ChartView } from '../../shared/chart';
+import {
+  DAY,
+  addDays,
+  dayWindow,
+  formatInZone,
+  formatMinutes,
+  zonedMidnight,
+} from '../../core/time';
+import { ChartView, verticalGradient } from '../../shared/chart';
 import { Icon } from '../../shared/icon';
+import { PageHeader } from '../../shared/page-header';
 
 const HOUR = 3_600_000;
 const AUTO_REFRESH_MS = 5 * 60_000;
 const SLOW_MS = 6_000;
+
+const TEAL_LINE = '#5fa8a4';
+const MALE = '#7fb2b1';
+const FEMALE = '#b5e0df';
 
 /** `undefined` = still loading, `null` = failed / unavailable. */
 type Loadable<T> = T | null | undefined;
@@ -47,25 +78,20 @@ const EMPTY_METRICS: Metrics = {
   demographics: undefined,
 };
 
-const LABELS: Record<keyof Metrics, string> = {
+const FAILED_LABEL: Record<keyof Metrics, I18nKey> = {
   footfall: 'footfall',
-  prevFootfall: 'footfall comparison',
-  dwell: 'dwell time',
-  prevDwell: 'dwell time comparison',
+  prevFootfall: 'footfall',
+  dwell: 'avgDwellTime',
+  prevDwell: 'avgDwellTime',
   occupancy: 'occupancy',
-  prevOccupancy: 'occupancy comparison',
+  prevOccupancy: 'occupancy',
   demographics: 'demographics',
 };
 
-export interface Delta {
+export interface Trend {
   pct: number;
   dir: 'up' | 'down' | 'flat';
-}
-
-function delta(cur: Loadable<number>, prev: Loadable<number>): Delta | null {
-  if (cur == null || prev == null || prev === 0) return null;
-  const pct = ((cur - prev) / prev) * 100;
-  return { pct: Math.abs(pct), dir: Math.abs(pct) < 0.05 ? 'flat' : pct > 0 ? 'up' : 'down' };
+  text: string;
 }
 
 /** Places hourly buckets into the day's hour slots (handles half-hour timezone offsets). */
@@ -73,13 +99,11 @@ function slotValues<T extends { utc: number }>(
   slots: number[],
   buckets: Loadable<T[]>,
   pick: (b: T) => number,
-  shift = 0,
 ) {
   const out: (number | null)[] = slots.map(() => null);
   if (!buckets?.length || !slots.length) return out;
-  const start = slots[0] - shift;
   for (const b of buckets) {
-    const i = Math.round((b.utc - start) / HOUR);
+    const i = Math.round((b.utc - slots[0]) / HOUR);
     if (i >= 0 && i < out.length) out[i] = pick(b);
   }
   return out;
@@ -87,7 +111,7 @@ function slotValues<T extends { utc: number }>(
 
 @Component({
   selector: 'app-dashboard',
-  imports: [ChartView, Icon, DecimalPipe, NgTemplateOutlet],
+  imports: [ChartView, Icon, DecimalPipe, NgTemplateOutlet, PageHeader],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.scss',
@@ -95,15 +119,28 @@ function slotValues<T extends { utc: number }>(
 export class Dashboard {
   private readonly api = inject(ApiService);
   protected readonly ctx = inject(ContextService);
+  protected readonly i18n = inject(I18nService);
   private readonly socket = inject(SocketService);
 
   private readonly refreshTick = signal(0);
   protected readonly data = signal<DashboardState | null>(null);
-  protected readonly failed = signal<string[]>([]);
+  private readonly failedKeys = signal<(keyof Metrics)[]>([]);
   protected readonly loading = signal(true);
   protected readonly slow = signal(false);
+  /** Ticks every minute so the LIVE marker moves along the chart. */
+  private readonly now = signal(Date.now());
 
-  protected readonly formatMinutes = formatMinutes;
+  protected dwellText(min: number | null | undefined): string {
+    return formatMinutes(min, {
+      h: this.i18n.t('unitH'),
+      min: this.i18n.t('unitMin'),
+      sec: this.i18n.t('unitSec'),
+    });
+  }
+
+  protected readonly failed = computed(() => [
+    ...new Set(this.failedKeys().map((k) => this.i18n.t(FAILED_LABEL[k]))),
+  ]);
 
   /** Real-time occupancy from Socket.IO for the selected site (null until an event arrives). */
   private readonly live = computed(() => {
@@ -117,13 +154,34 @@ export class Dashboard {
   protected readonly occupancyLoading = computed(() => this.data()?.occupancy === undefined);
   protected readonly demographicsLoading = computed(() => this.data()?.demographics === undefined);
 
+  private trend(cur: Loadable<number>, prev: Loadable<number>): Trend | null {
+    if (cur == null || prev == null || prev === 0) return null;
+    const raw = ((cur - prev) / prev) * 100;
+    const pct = Math.abs(raw);
+    const today = this.data()?.isToday ?? true;
+    if (pct < 0.5)
+      return {
+        pct: 0,
+        dir: 'flat',
+        text: this.i18n.t(today ? 'sameAsYesterday' : 'sameAsPrevDay'),
+      };
+    const up = raw > 0;
+    const key: I18nKey = today
+      ? up
+        ? 'moreThanYesterday'
+        : 'lessThanYesterday'
+      : up
+        ? 'moreThanPrevDay'
+        : 'lessThanPrevDay';
+    return { pct, dir: up ? 'up' : 'down', text: this.i18n.t(key) };
+  }
+
   // ---------- KPI: occupancy ----------
   protected readonly occupancyKpi = computed(() => {
     const d = this.data();
     if (!d) return null;
-    const tz = d.site.timezone;
     const valid = (d.occupancy ?? []).filter((b) => b.utc < d.fetchedAt);
-    const prevLoading = d.prevOccupancy === undefined;
+    const compareLoading = d.prevOccupancy === undefined;
     const prevAt = (utc: number) => d.prevOccupancy?.find((b) => b.utc === utc - DAY)?.avg ?? null;
 
     if (d.isToday) {
@@ -131,45 +189,43 @@ export class Dashboard {
       const latest = valid.at(-1) ?? null;
       const value = live ? live.count : latest ? latest.avg : d.occupancy === null ? null : 0;
       return {
-        title: 'Live Occupancy',
+        title: this.i18n.t('liveOccupancy'),
         value,
-        source: live ? 'live' : 'hourly',
-        note: live
-          ? `Live · updated ${formatInZone(live.ts, tz, 'time')}`
-          : latest
-            ? `Hourly average · ${formatInZone(latest.utc, tz, 'hour')}`
-            : 'Waiting for live data',
-        delta: latest ? delta(value, prevAt(latest.utc)) : null,
-        compareLoading: prevLoading,
-        compareLabel: 'vs same hour yesterday',
+        isLive: !!live,
+        trend: latest ? this.trend(value, prevAt(latest.utc)) : null,
+        compareLoading,
       };
     }
 
-    const peak = valid.reduce<OccupancyBucket | null>((m, b) => (!m || b.avg > m.avg ? b : m), null);
+    const peak = valid.reduce<OccupancyBucket | null>(
+      (m, b) => (!m || b.avg > m.avg ? b : m),
+      null,
+    );
     const prevPeak = (d.prevOccupancy ?? []).reduce((m, b) => Math.max(m, b.avg), 0);
     return {
-      title: 'Peak Occupancy',
+      title: this.i18n.t('peakOccupancy'),
       value: peak?.avg ?? (d.occupancy === null ? null : 0),
-      source: 'hourly',
-      note: peak && peak.avg > 0 ? `Busiest hour · ${formatInZone(peak.utc, tz, 'hour')}` : 'No occupancy recorded',
-      delta: delta(peak?.avg, prevPeak || null),
-      compareLoading: prevLoading,
-      compareLabel: 'vs previous day',
+      isLive: false,
+      trend: this.trend(peak?.avg, prevPeak || null),
+      compareLoading,
     };
   });
 
-  protected readonly footfallDelta = computed(() => delta(this.data()?.footfall, this.data()?.prevFootfall));
-  protected readonly dwellDelta = computed(() => delta(this.data()?.dwell, this.data()?.prevDwell));
-  protected readonly footfallCompareLoading = computed(() => this.data()?.prevFootfall === undefined);
-  protected readonly dwellCompareLoading = computed(() => this.data()?.prevDwell === undefined);
-  protected readonly compareLabel = computed(() =>
-    this.data()?.isToday ? 'vs same time yesterday' : 'vs previous day',
+  protected readonly footfallTrend = computed(() =>
+    this.trend(this.data()?.footfall, this.data()?.prevFootfall),
   );
+  protected readonly dwellTrend = computed(() =>
+    this.trend(this.data()?.dwell, this.data()?.prevDwell),
+  );
+  protected readonly footfallCompareLoading = computed(
+    () => this.data()?.prevFootfall === undefined,
+  );
+  protected readonly dwellCompareLoading = computed(() => this.data()?.prevDwell === undefined);
 
   // ---------- Charts ----------
   protected readonly labels = computed(() => {
     const d = this.data();
-    return d ? d.slots.map((s) => formatInZone(s, d.site.timezone, 'hour')) : [];
+    return d ? d.slots.map((s) => formatInZone(s, d.site.timezone, 'axis')) : [];
   });
 
   protected readonly occupancyChart = computed<ChartData<'line'>>(() => {
@@ -179,64 +235,57 @@ export class Dashboard {
       labels: this.labels(),
       datasets: [
         {
-          label: d.isToday ? 'Today' : 'Selected day',
-          data: slotValues(d.slots, d.occupancy, (b) => b.avg),
-          borderColor: '#0d6e6e',
-          backgroundColor: 'rgba(13,110,110,0.10)',
-          fill: true,
-          tension: 0.35,
-          borderWidth: 2.25,
+          label: this.i18n.t('occupancy'),
+          data: slotValues(d.slots, d.occupancy, (b) => Math.round(b.avg * 10) / 10),
+          borderColor: TEAL_LINE,
+          backgroundColor: verticalGradient('95,168,164', 0.22),
+          fill: 'origin',
+          tension: 0.3,
+          borderWidth: 2,
           pointRadius: 0,
           pointHoverRadius: 4,
-        },
-        {
-          label: d.isToday ? 'Yesterday' : 'Previous day',
-          data: slotValues(d.slots, d.prevOccupancy, (b) => b.avg, DAY),
-          borderColor: '#9aa8b4',
-          borderDash: [5, 4],
-          fill: false,
-          tension: 0.35,
-          borderWidth: 1.5,
-          pointRadius: 0,
-          pointHoverRadius: 3,
+          pointHoverBackgroundColor: TEAL_LINE,
         },
       ],
     };
   });
 
-  protected readonly occupancyHasData = computed(() => {
+  protected readonly occupancyHasData = computed(() =>
+    (this.data()?.occupancy ?? []).some((b) => b.avg > 0),
+  );
+
+  /** Fractional slot index of "now" for the LIVE marker (today only). */
+  private readonly liveIndex = computed(() => {
     const d = this.data();
-    return [...(d?.occupancy ?? []), ...(d?.prevOccupancy ?? [])].some((b) => b.avg > 0);
+    if (!d?.isToday || !d.slots.length) return null;
+    return (this.now() - d.slots[0]) / HOUR;
   });
 
   protected readonly demographicsChart = computed<ChartData<'line'>>(() => {
     const d = this.data();
     if (!d) return { labels: [], datasets: [] };
+    const series = (
+      label: string,
+      color: string,
+      rgb: string,
+      pick: (b: DemographicsBucket) => number,
+    ) => ({
+      label,
+      data: slotValues(d.slots, d.demographics, pick),
+      borderColor: color,
+      backgroundColor: verticalGradient(rgb, 0.18),
+      fill: 'origin' as const,
+      tension: 0.3,
+      borderWidth: 2,
+      pointRadius: 0,
+      pointHoverRadius: 4,
+      pointHoverBackgroundColor: color,
+    });
     return {
       labels: this.labels(),
       datasets: [
-        {
-          label: 'Male',
-          data: slotValues(d.slots, d.demographics, (b) => b.male),
-          borderColor: '#2f6fd6',
-          backgroundColor: 'rgba(47,111,214,0.08)',
-          fill: true,
-          tension: 0.35,
-          borderWidth: 2,
-          pointRadius: 0,
-          pointHoverRadius: 4,
-        },
-        {
-          label: 'Female',
-          data: slotValues(d.slots, d.demographics, (b) => b.female),
-          borderColor: '#d6457a',
-          backgroundColor: 'rgba(214,69,122,0.08)',
-          fill: true,
-          tension: 0.35,
-          borderWidth: 2,
-          pointRadius: 0,
-          pointHoverRadius: 4,
-        },
+        series(this.i18n.t('male'), MALE, '127,178,177', (b) => Math.round(b.male * 10) / 10),
+        series(this.i18n.t('female'), FEMALE, '181,224,223', (b) => Math.round(b.female * 10) / 10),
       ],
     };
   });
@@ -247,19 +296,23 @@ export class Dashboard {
     const female = buckets.reduce((s, b) => s + (b.female || 0), 0);
     const total = male + female;
     if (!total) return null;
-    return { male: (male / total) * 100, female: (female / total) * 100 };
+    const malePct = Math.round((male / total) * 100);
+    return { male: malePct, female: 100 - malePct };
   });
 
   protected readonly splitChart = computed<ChartData<'doughnut'>>(() => {
     const s = this.genderSplit();
     return {
-      labels: ['Male', 'Female'],
+      // Female first so the darker male arc sits on the left, as in the design.
+      labels: [this.i18n.t('females'), this.i18n.t('males')],
       datasets: [
         {
-          data: s ? [s.male, s.female] : [],
-          backgroundColor: ['#2f6fd6', '#d6457a'],
+          data: s ? [s.female, s.male] : [1],
+          backgroundColor: s ? [FEMALE, MALE] : ['#eef1f3'],
           borderWidth: 0,
-          hoverOffset: 4,
+          borderRadius: s ? 8 : 0,
+          spacing: s ? 6 : 0,
+          hoverOffset: s ? 3 : 0,
         },
       ],
     };
@@ -268,39 +321,69 @@ export class Dashboard {
   /** True when the selected day has finished loading and recorded no activity at all. */
   protected readonly noActivity = computed(() => {
     const d = this.data();
-    if (!d || this.loading() || this.failed().length) return false;
-    return !d.footfall && !(d.occupancy ?? []).some((b) => b.avg > 0) && !this.genderSplit() && !this.live();
+    if (!d || this.loading() || this.failedKeys().length) return false;
+    return !d.footfall && !this.occupancyHasData() && !this.genderSplit() && !this.live();
   });
 
-  protected readonly lineOptions: ChartOptions<'line'> = {
-    interaction: { mode: 'index', intersect: false },
-    animation: { duration: 300 },
-    plugins: {
-      legend: {
-        position: 'top',
-        align: 'end',
-        labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8 },
+  private lineOptions(withLive: boolean): ChartOptions<'line'> {
+    const grid = { color: '#e3e6e9', tickBorderDash: [4, 4] };
+    return {
+      interaction: { mode: 'index', intersect: false },
+      animation: { duration: 300 },
+      layout: { padding: { top: withLive ? 10 : 4 } },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1f3b3b',
+          padding: 10,
+          boxPadding: 4,
+          callbacks: {
+            label: (c) =>
+              ` ${c.dataset.label}: ${c.parsed.y == null ? '--' : c.parsed.y.toLocaleString(this.i18n.locale(), { maximumFractionDigits: 1 })}`,
+          },
+        },
+        liveMarker: { index: withLive ? this.liveIndex() : null, label: this.i18n.t('live') },
       },
-      tooltip: {
-        callbacks: {
-          label: (c) =>
-            `${c.dataset.label}: ${c.parsed.y == null ? '—' : c.parsed.y.toLocaleString(undefined, { maximumFractionDigits: 1 })}`,
+      scales: {
+        x: {
+          grid: { ...grid, drawTicks: false, display: true },
+          border: { display: false, dash: [4, 4] },
+          ticks: { maxRotation: 0, autoSkipPadding: 18, padding: 10 },
+          title: {
+            display: true,
+            text: this.i18n.t('time'),
+            padding: { top: 8 },
+            font: { size: 14 },
+          },
+        },
+        y: {
+          beginAtZero: true,
+          grace: '10%',
+          grid: { ...grid, drawTicks: false },
+          border: { display: true, color: '#c9ccd0', dash: [4, 4] },
+          ticks: { precision: 0, padding: 10 },
+          title: { display: true, text: this.i18n.t('count'), font: { size: 14 } },
         },
       },
-    },
-    scales: {
-      x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkipPadding: 14 } },
-      y: { beginAtZero: true, grid: { color: '#eef1f4' }, border: { display: false }, ticks: { precision: 0 } },
-    },
-  };
+    };
+  }
 
-  protected readonly doughnutOptions: ChartOptions<'doughnut'> = {
-    cutout: '72%',
+  protected readonly occupancyOptions = computed(() => this.lineOptions(true));
+  protected readonly demographicsOptions = computed(() => this.lineOptions(false));
+
+  protected readonly doughnutOptions = computed<ChartOptions<'doughnut'>>(() => ({
+    cutout: '80%',
+    rotation: 8,
+    animation: { duration: 400 },
     plugins: {
       legend: { display: false },
-      tooltip: { callbacks: { label: (c) => `${c.label}: ${(c.parsed as number).toFixed(1)}%` } },
+      tooltip: {
+        enabled: !!this.genderSplit(),
+        backgroundColor: '#1f3b3b',
+        callbacks: { label: (c) => ` ${c.label}: ${c.parsed}%` },
+      },
     },
-  };
+  }));
 
   constructor() {
     const params = computed(() => {
@@ -328,22 +411,20 @@ export class Dashboard {
       .subscribe();
 
     // Keep "today" fresh without hammering the API; live occupancy itself comes from the socket.
-    const timer = setInterval(() => {
-      if (this.ctx.isToday() && !this.loading() && document.visibilityState === 'visible') this.refresh();
+    const refreshTimer = setInterval(() => {
+      if (this.ctx.isToday() && !this.loading() && document.visibilityState === 'visible')
+        this.refresh();
     }, AUTO_REFRESH_MS);
+    const clockTimer = setInterval(() => this.now.set(Date.now()), 60_000);
     inject(DestroyRef).onDestroy(() => {
-      clearInterval(timer);
+      clearInterval(refreshTimer);
+      clearInterval(clockTimer);
       clearTimeout(slowTimer);
     });
   }
 
   refresh(): void {
     this.refreshTick.update((n) => n + 1);
-  }
-
-  protected lastUpdated(): string {
-    const d = this.data();
-    return d ? formatInZone(d.fetchedAt, d.site.timezone, 'time') : '';
   }
 
   /**
@@ -353,6 +434,7 @@ export class Dashboard {
    */
   private load(site: Site, date: string): Observable<unknown> {
     const now = Date.now();
+    this.now.set(now);
     const w = dayWindow(date, site.timezone, now);
     const dayEnd = zonedMidnight(addDays(date, 1), site.timezone);
     const slots: number[] = [];
@@ -360,8 +442,15 @@ export class Dashboard {
 
     const prev = this.data();
     const sameView = prev?.site.siteId === site.siteId && prev.date === date;
-    this.data.set({ ...(sameView ? prev : EMPTY_METRICS), site, date, isToday: w.isToday, fetchedAt: now, slots });
-    this.failed.set([]);
+    this.data.set({
+      ...(sameView ? prev : EMPTY_METRICS),
+      site,
+      date,
+      isToday: w.isToday,
+      fetchedAt: now,
+      slots,
+    });
+    this.failedKeys.set([]);
     this.loading.set(true);
 
     const siteId = site.siteId;
@@ -374,7 +463,7 @@ export class Dashboard {
         tap((value) => this.data.update((d) => (d ? { ...d, [key]: value } : d))),
         catchError(() => {
           this.data.update((d) => (d ? { ...d, [key]: null } : d));
-          this.failed.update((f) => [...f, LABELS[key]]);
+          this.failedKeys.update((f) => [...f, key]);
           return of(null);
         }),
       );

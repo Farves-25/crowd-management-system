@@ -4,16 +4,16 @@ A responsive single-page dashboard for monitoring venue crowds: live occupancy, 
 demographics and visitor entry/exit records, with real-time alerts over Socket.IO.
 
 Built with **Angular 22** (standalone components, signals, zoneless change detection), **Chart.js** and
-**socket.io-client**.
+**socket.io-client**. The UI follows the provided Figma prototype (Login, Overview, Crowd Entries, Alerts).
 
 ## Features
 
 | Screen | What it does |
 | --- | --- |
-| **Login** | Email + password (masked, with show/hide toggle), client-side validation, inline server errors, redirect to the dashboard on success. |
-| **Overview** | Live Occupancy, Today's Footfall and Avg Dwell Time cards with ▲/▼ comparison to the same time yesterday; hourly occupancy timeline (today vs yesterday); gender split doughnut; male vs female timeline. |
-| **Crowd Entries** | Paginated visitor table: name, gender, zone + severity, entry, exit (or *Inside*), dwell time. First/prev/next/last, page numbers, rows per page. |
-| **Real-time** | Socket.IO `live_occupancy` events drive the Live Occupancy card; `alert` events (entry/exit, zone, severity) appear in the alerts panel with an unread badge, and high-severity alerts for the current site raise a toast. |
+| **Login** | Email + password (masked, with show/hide toggle), outlined floating-label fields, client-side validation, inline server errors, redirect to the dashboard on success. |
+| **Overview** | Live Occupancy, Today's Footfall and Avg Dwell Time cards with trend vs the same time yesterday; hourly Overall Occupancy chart with a red **LIVE** marker at the current time; gender split doughnut; male vs female timeline. |
+| **Crowd Entries** | Paginated visitor table: name, sex, entry, exit and dwell time (`--` while the visitor is still inside). Prev/next, page numbers, and the `…` button opens a jump-to-page input. |
+| **Real-time** | Socket.IO `live_occupancy` events drive the Live Occupancy card. `alert` events (entry/exit, zone, severity) light the bell's red dot and appear in the Alerts drawer, newest first, for the selected site. |
 
 Also:
 
@@ -25,7 +25,8 @@ Also:
 - **Auto refresh**: today's data refreshes every 5 minutes while the tab is visible. There is also a
   manual Refresh button.
 - Loading skeletons, empty states, per-section error banners with Retry, and a notice when the backend is slow.
-- Responsive from phone to wide desktop, with a collapsible sidebar below 1080 px.
+- **English / Arabic** toggle (as in the design) with a full right-to-left layout. The choice is remembered.
+- Collapsible sidebar on desktop and a slide-in drawer below 1080 px. Responsive down to phone width.
 
 ## Security
 

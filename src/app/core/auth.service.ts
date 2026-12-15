@@ -65,23 +65,26 @@ export class AuthService {
   }
 
   login(email: string, password: string): Observable<void> {
-    return this.http.post<LoginResponse>(`${API_BASE_URL}/api/auth/login`, { email, password }).pipe(
-      map((res) => {
-        if (!res?.token) throw new Error('The server did not return a token.');
-        const claims = decodeJwt(res.token) ?? {};
-        const exp = typeof claims['exp'] === 'number' ? claims['exp'] * 1000 : Date.now() + 3_600_000;
-        const session: Session = {
-          token: res.token,
-          exp,
-          name: typeof claims['name'] === 'string' ? claims['name'] : email,
-          email: typeof claims['email'] === 'string' ? claims['email'] : email,
-        };
-        this.persist(session);
-        this.session.set(session);
-        this.scheduleExpiry();
-      }),
-      catchError((err: unknown) => throwError(() => new Error(this.loginErrorMessage(err)))),
-    );
+    return this.http
+      .post<LoginResponse>(`${API_BASE_URL}/api/auth/login`, { email, password })
+      .pipe(
+        map((res) => {
+          if (!res?.token) throw new Error('The server did not return a token.');
+          const claims = decodeJwt(res.token) ?? {};
+          const exp =
+            typeof claims['exp'] === 'number' ? claims['exp'] * 1000 : Date.now() + 3_600_000;
+          const session: Session = {
+            token: res.token,
+            exp,
+            name: typeof claims['name'] === 'string' ? claims['name'] : email,
+            email: typeof claims['email'] === 'string' ? claims['email'] : email,
+          };
+          this.persist(session);
+          this.session.set(session);
+          this.scheduleExpiry();
+        }),
+        catchError((err: unknown) => throwError(() => new Error(this.loginErrorMessage(err)))),
+      );
   }
 
   logout(reason?: 'expired' | 'unauthorized'): void {
@@ -95,7 +98,8 @@ export class AuthService {
 
   private loginErrorMessage(err: unknown): string {
     if (err instanceof HttpErrorResponse) {
-      if (err.status === 0) return 'Unable to reach the server. Check your connection and try again.';
+      if (err.status === 0)
+        return 'Unable to reach the server. Check your connection and try again.';
       if (err.status === 401 || err.status === 400) {
         return err.error?.errorMessage || err.error?.message || 'Invalid email or password.';
       }

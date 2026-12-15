@@ -134,11 +134,17 @@ export class SocketService {
   private onAlert(data: unknown): void {
     const o = asObject(data);
     if (!o) return;
-    const actionRaw = (str(o, 'action', 'type', 'event', 'direction', 'eventType') ?? '').toLowerCase();
+    const actionRaw = (
+      str(o, 'action', 'type', 'event', 'direction', 'eventType') ?? ''
+    ).toLowerCase();
     const sevRaw = (str(o, 'severity', 'level', 'securityLevel', 'priority') ?? '').toLowerCase();
     const alert: CrowdAlert = {
       id: `${Date.now()}-${++alertSeq}`,
-      action: actionRaw.includes('exit') ? 'exit' : actionRaw.includes('entr') ? 'entry' : 'unknown',
+      action: actionRaw.includes('exit')
+        ? 'exit'
+        : actionRaw.includes('entr')
+          ? 'entry'
+          : 'unknown',
       severity: sevRaw === 'high' || sevRaw === 'medium' || sevRaw === 'low' ? sevRaw : 'unknown',
       siteId: str(o, 'siteId', 'site_id'),
       siteName: str(o, 'siteName', 'site'),

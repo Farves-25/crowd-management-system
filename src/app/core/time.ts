@@ -31,7 +31,14 @@ function zonedParts(ts: number, timeZone: string) {
   for (const p of partsFormatter(timeZone).formatToParts(ts)) {
     if (p.type !== 'literal') out[p.type] = Number(p.value);
   }
-  return out as { year: number; month: number; day: number; hour: number; minute: number; second: number };
+  return out as {
+    year: number;
+    month: number;
+    day: number;
+    hour: number;
+    minute: number;
+    second: number;
+  };
 }
 
 /** Offset (ms) of `timeZone` from UTC at instant `ts`. */
@@ -85,38 +92,84 @@ export function dayWindow(isoDate: string, timeZone: string, now = Date.now()): 
 
 const timeFormatters = new Map<string, Intl.DateTimeFormat>();
 
-/** Formats an instant in the site's timezone, e.g. "14:05" or "29 Oct 2026, 14:05:09". */
-export function formatInZone(ts: number, timeZone: string, style: 'time' | 'hour' | 'datetime' | 'date'): string {
-  const key = `${timeZone}|${style}`;
+export type ZoneFormat =
+  /** 14:05:09 */
+  | 'time'
+  /** 14:05 */
+  | 'hm'
+  /** 8:00 (chart axis) */
+  | 'axis'
+  /** 11:05 AM */
+  | 'time12'
+  /** 29 Oct 2026 */
+  | 'date'
+  /** October 29 2026 */
+  | 'longDate';
+
+/** Formats an instant in the site's timezone. */
+export function formatInZone(
+  ts: number,
+  timeZone: string,
+  style: ZoneFormat,
+  locale = 'en-US',
+): string {
+  const key = `${timeZone}|${style}|${locale}`;
   let f = timeFormatters.get(key);
   if (!f) {
-    const opts: Intl.DateTimeFormatOptions = { timeZone, hourCycle: 'h23' };
-    if (style === 'time') Object.assign(opts, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    if (style === 'hour') Object.assign(opts, { hour: '2-digit', minute: '2-digit' });
-    if (style === 'date') Object.assign(opts, { day: '2-digit', month: 'short', year: 'numeric' });
-    if (style === 'datetime')
-      Object.assign(opts, {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      });
-    f = new Intl.DateTimeFormat('en-GB', opts);
+    const opts: Intl.DateTimeFormatOptions = { timeZone };
+    switch (style) {
+      case 'time':
+        Object.assign(opts, {
+          hourCycle: 'h23',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        });
+        break;
+      case 'hm':
+        Object.assign(opts, { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
+        break;
+      case 'axis':
+        Object.assign(opts, { hourCycle: 'h23', hour: 'numeric', minute: '2-digit' });
+        break;
+      case 'time12':
+        Object.assign(opts, { hour12: true, hour: '2-digit', minute: '2-digit' });
+        break;
+      case 'date':
+        Object.assign(opts, { day: '2-digit', month: 'short', year: 'numeric' });
+        break;
+      case 'longDate':
+        Object.assign(opts, { day: '2-digit', month: 'long', year: 'numeric' });
+        break;
+    }
+    f = new Intl.DateTimeFormat(locale, opts);
     timeFormatters.set(key, f);
   }
-  return f.format(ts);
+  const out = f.format(ts);
+  // "October 29, 2026" -> "October 29 2026", as in the design.
+  if (style === 'longDate') return out.replace(/,/g, '');
+  // Axis ticks read "8:00", not "08:00".
+  if (style === 'axis') return out.replace(/^0(\d)/, '$1');
+  return out;
 }
 
-/** Human readable duration from minutes: 22.34 → "22m 20s", 95 → "1h 35m". */
-export function formatMinutes(minutes: number | null | undefined): string {
-  if (minutes == null || !Number.isFinite(minutes)) return '—';
+/** Duration in minutes as HH:MM, e.g. 22.34 -> "00:22", 95 -> "01:35". */
+export function formatHhMm(minutes: number | null | undefined): string {
+  if (minutes == null || !Number.isFinite(minutes)) return '--';
+  const total = Math.round(minutes);
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/** Duration in minutes as "08min 30sec" (or "1h 05min" past an hour). Units are overridable for i18n. */
+export function formatMinutes(
+  minutes: number | null | undefined,
+  units: { h: string; min: string; sec: string } = { h: 'h', min: 'min', sec: 'sec' },
+): string {
+  if (minutes == null || !Number.isFinite(minutes)) return '--';
   const totalSec = Math.round(minutes * 60);
   const h = Math.floor(totalSec / 3600);
   const m = Math.floor((totalSec % 3600) / 60);
   const s = totalSec % 60;
-  if (h > 0) return `${h}h ${m}m`;
-  if (m > 0) return `${m}m ${String(s).padStart(2, '0')}s`;
-  return `${s}s`;
+  if (h > 0) return `${h}${units.h} ${String(m).padStart(2, '0')}${units.min}`;
+  return `${String(m).padStart(2, '0')}${units.min} ${String(s).padStart(2, '0')}${units.sec}`;
 }
