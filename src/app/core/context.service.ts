@@ -6,10 +6,6 @@ import { isoDateInZone } from './time';
 
 const SITE_KEY = 'cms.siteId';
 
-/**
- * Shared page context: the list of sites, the selected site and the selected day.
- * The day is always interpreted in the selected site's timezone.
- */
 @Injectable({ providedIn: 'root' })
 export class ContextService {
   private readonly api = inject(ApiService);
@@ -27,9 +23,9 @@ export class ContextService {
     () => this.site()?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
   );
 
-  /** Selected day (YYYY-MM-DD); null means "today in the site's timezone". */
+  // null = follow "today"
   private readonly pickedDate = signal<string | null>(null);
-  /** Bumped every minute so "today" rolls over at the site's midnight. */
+  // ticks every minute so "today" rolls over at midnight
   private readonly clock = signal(Date.now());
   readonly today = computed(() => isoDateInZone(this.clock(), this.timezone()));
   readonly date = computed(() => this.pickedDate() ?? this.today());
@@ -63,7 +59,6 @@ export class ContextService {
   }
 
   selectDate(isoDate: string | null): void {
-    // Picking today (or clearing) returns to live "today" mode, which follows midnight rollover.
     this.pickedDate.set(!isoDate || isoDate >= this.today() ? null : isoDate);
   }
 

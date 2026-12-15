@@ -28,7 +28,7 @@ import {
 } from 'chart.js';
 
 export interface LiveMarkerOptions {
-  /** Fractional x index (category scale) where "now" sits; null hides the marker. */
+  // null hides it
   index: number | null;
   label: string;
 }
@@ -39,7 +39,6 @@ declare module 'chart.js' {
   }
 }
 
-/** Draws the red dashed "LIVE" line with a vertical tag, as in the design. */
 const liveMarker: Plugin = {
   id: 'liveMarker',
   afterDatasetsDraw(chart, _args, opts: Partial<LiveMarkerOptions>) {
@@ -99,7 +98,6 @@ Chart.defaults.font.family = "'IBM Plex Sans', system-ui, sans-serif";
 Chart.defaults.font.size = 13;
 Chart.defaults.color = '#4b4f55';
 
-/** Vertical gradient fill for line datasets (colour → transparent). */
 export function verticalGradient(rgb: string, topAlpha = 0.28) {
   return (c: { chart: Chart }) => {
     const { ctx, chartArea } = c.chart;
@@ -111,7 +109,6 @@ export function verticalGradient(rgb: string, topAlpha = 0.28) {
   };
 }
 
-/** Minimal Chart.js host: creates the chart once, then updates data/options in place. */
 @Component({
   selector: 'app-chart',
   changeDetection: ChangeDetectionStrategy.OnPush,

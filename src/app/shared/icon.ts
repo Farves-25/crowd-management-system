@@ -3,7 +3,6 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 
 const FILL = 'fill="currentColor" stroke="none"';
 
-// 24×24 icons. Stroke icons inherit the 1.6px stroke; filled ones opt out per path.
 const PATHS: Record<string, string> = {
   home: '<path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v11h4.5v-6h4v6h4.5V9"/>',
   entries:
@@ -56,7 +55,7 @@ export class Icon {
   readonly name = input.required<string>();
   readonly size = input(20);
   readonly stroke = input(1.6);
-  // Paths are static constants defined above, never user input.
+  // only our own static paths go in here, never user input
   protected readonly svg = computed<SafeHtml>(() =>
     this.sanitizer.bypassSecurityTrustHtml(PATHS[this.name()] ?? ''),
   );

@@ -3,7 +3,7 @@
 A responsive single-page dashboard for monitoring venue crowds: live occupancy, footfall, dwell time,
 demographics and visitor entry/exit records, with real-time alerts over Socket.IO.
 
-Built with **Angular 22** (standalone components, signals, zoneless change detection), **Chart.js** and
+Built with **Angular 22** (standalone components, signals, zoneless change detection), **Tailwind CSS v4**, **Angular Material** (site select, date picker), **Chart.js** and
 **socket.io-client**. The UI follows the provided Figma prototype (Login, Overview, Crowd Entries, Alerts).
 
 ## Features
@@ -25,7 +25,7 @@ Also:
 - **Auto refresh**: today's data refreshes every 5 minutes while the tab is visible. There is also a
   manual Refresh button.
 - Loading skeletons, empty states, per-section error banners with Retry, and a notice when the backend is slow.
-- **English / Arabic** toggle (as in the design) with a full right-to-left layout. The choice is remembered.
+- **En / ع** toggle (as in the design) switches the layout to right-to-left (RTL). Text stays in English; the choice is remembered.
 - Collapsible sidebar on desktop and a slide-in drawer below 1080 px. Responsive down to phone width.
 
 ## Security

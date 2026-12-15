@@ -10,24 +10,25 @@ import {
   signal,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { BidiModule } from '@angular/cdk/bidi';
+import { MatSelectModule } from '@angular/material/select';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { ContextService } from '../../core/context.service';
-import { I18nKey, I18nService } from '../../core/i18n.service';
+import { DirectionService } from '../../core/direction.service';
 import { CrowdAlert } from '../../core/models';
 import { SocketService } from '../../core/socket.service';
 import { formatInZone } from '../../core/time';
 import { Icon } from '../../shared/icon';
 import { Logo } from '../../shared/logo';
 
-/** How long the socket must stay down before the "disconnected" banner appears. */
 const OFFLINE_GRACE_MS = 8_000;
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, Logo],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, Logo, MatSelectModule, BidiModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
@@ -37,11 +38,11 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly auth = inject(AuthService);
   protected readonly ctx = inject(ContextService);
   protected readonly socket = inject(SocketService);
-  protected readonly i18n = inject(I18nService);
+  protected readonly direction = inject(DirectionService);
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
 
-  /** Desktop: sidebar collapsed to an icon rail. Mobile: drawer open. */
+  // desktop: icon-only sidebar, mobile: drawer open
   protected readonly collapsed = signal(false);
   protected readonly navOpen = signal(false);
   protected readonly alertsOpen = signal(false);
@@ -55,7 +56,6 @@ export class Shell implements OnInit, OnDestroy {
     { initialValue: this.router.url },
   );
 
-  /** Alerts for the selected site (plus any without a site id). */
   protected readonly siteAlerts = computed(() => {
     const siteId = this.ctx.site()?.siteId;
     return this.socket
@@ -78,13 +78,12 @@ export class Shell implements OnInit, OnDestroy {
   });
 
   constructor() {
-    // Close the mobile drawer after navigating.
     effect(() => {
       this.url();
       this.navOpen.set(false);
     });
 
-    // Only surface a disconnection that lasts, not a brief reconnect.
+    // ignore quick reconnects
     let offlineTimer: ReturnType<typeof setTimeout> | undefined;
     effect(() => {
       const state = this.socket.state();
@@ -111,16 +110,11 @@ export class Shell implements OnInit, OnDestroy {
     else this.collapsed.update((v) => !v);
   }
 
-  protected onSiteChange(event: Event): void {
-    this.ctx.selectSite((event.target as HTMLSelectElement).value);
-  }
-
   private lastFocus: HTMLElement | null = null;
 
   protected openAlerts(): void {
     this.lastFocus = document.activeElement as HTMLElement | null;
     this.alertsOpen.set(true);
-    // Move focus into the dialog once it has rendered.
     setTimeout(() => document.getElementById('alerts-close')?.focus());
   }
 
@@ -141,22 +135,22 @@ export class Shell implements OnInit, OnDestroy {
   }
 
   protected alertDate(a: CrowdAlert): string {
-    return formatInZone(a.ts, this.tzFor(a), 'longDate', this.i18n.locale());
+    return formatInZone(a.ts, this.tzFor(a), 'longDate', 'en-US');
   }
 
   protected alertTime(a: CrowdAlert): string {
-    return formatInZone(a.ts, this.tzFor(a), 'hm', this.i18n.locale());
+    return formatInZone(a.ts, this.tzFor(a), 'hm', 'en-US');
   }
 
   protected alertTitle(a: CrowdAlert): string {
-    const who = a.personName ?? this.i18n.t('visitor');
-    if (a.action === 'entry') return `${who} ${this.i18n.t('entered')}`;
-    if (a.action === 'exit') return `${who} ${this.i18n.t('exited')}`;
-    return `${who} · ${this.i18n.t('activity')}`;
+    const who = a.personName ?? 'Visitor';
+    if (a.action === 'entry') return `${who} ${'Entered'}`;
+    if (a.action === 'exit') return `${who} ${'Exited'}`;
+    return `${who} · ${'Activity'}`;
   }
 
   protected severityLabel(a: CrowdAlert): string {
-    return a.severity === 'unknown' ? '' : this.i18n.t(a.severity as I18nKey);
+    return a.severity === 'unknown' ? '' : a.severity[0].toUpperCase() + a.severity.slice(1);
   }
 
   protected logout(): void {

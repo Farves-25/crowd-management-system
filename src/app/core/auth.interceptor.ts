@@ -4,7 +4,6 @@ import { catchError, throwError } from 'rxjs';
 import { AuthService } from './auth.service';
 import { API_BASE_URL } from './config';
 
-/** Attaches the bearer token to backend calls and ends the session on 401. */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
   const isBackend = req.url.startsWith(API_BASE_URL);

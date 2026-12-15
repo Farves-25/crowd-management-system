@@ -1,39 +1,46 @@
-<app-page-header [title]="i18n.t('overview')" />
+<app-page-header title="Overview" />
 
-<div class="stack">
+<div class="flex flex-col gap-4">
   @if (failed().length) {
     <div class="banner error" role="alert">
       <app-icon name="alert" [size]="16" />
-      {{ i18n.t('loadFailed') }}: {{ failed().join(', ') }}
-      <button class="btn sm" type="button" (click)="refresh()">{{ i18n.t('retry') }}</button>
+      Couldn't load: {{ failed().join(', ') }}
+      <button class="btn sm" type="button" (click)="refresh()">Retry</button>
     </div>
   }
   @if (slow()) {
-    <div class="banner" role="status"><span class="spinner"></span> {{ i18n.t('slow') }}</div>
+    <div class="banner" role="status">
+      <span class="spinner"></span> The analytics service is taking longer than usual. Results will
+      appear as soon as they are ready.
+    </div>
   }
   @if (noActivity()) {
     <div class="banner" role="status">
-      <app-icon name="calendar" [size]="16" /> {{ i18n.t('noActivity') }}
+      <app-icon name="calendar" [size]="16" /> No crowd activity has been recorded for this day.
+      Pick an earlier date to explore historical data.
     </div>
   }
 
-  <!-- Occupancy -->
-  <section aria-labelledby="occ-section">
-    <h2 id="occ-section" class="section-title">{{ i18n.t('occupancy') }}</h2>
+  <section class="flex flex-col gap-3.5" aria-labelledby="occ-section">
+    <h2 id="occ-section" class="section-title mt-1">Occupancy</h2>
 
-    <div class="kpis">
-      <article class="card kpi-pair">
-        <div class="kpi">
-          <h3>
-            {{ occupancyKpi()?.title ?? i18n.t('liveOccupancy') }}
+    <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3 max-[900px]:grid-cols-1">
+      <article class="card grid grid-cols-2 max-[560px]:grid-cols-1">
+        <div class="flex min-h-[134px] flex-col px-4 pt-4 pb-3.5">
+          <h3 class="flex items-center gap-2 text-base font-medium">
+            {{ occupancyKpi()?.title ?? 'Live Occupancy' }}
             @if (occupancyKpi()?.isLive) {
-              <span class="live-pill"><span class="pulse"></span>{{ i18n.t('live') }}</span>
+              <span
+                class="inline-flex h-[18px] items-center gap-[5px] rounded-[3px] bg-down px-1.5 text-[10px] font-semibold tracking-[0.06em] text-white"
+              >
+                <span class="size-1.5 animate-pulse rounded-full bg-white"></span>LIVE
+              </span>
             }
           </h3>
           @if (occupancyLoading()) {
             <ng-container *ngTemplateOutlet="kpiSkeleton" />
           } @else {
-            <div class="kpi-value tnum">
+            <div class="my-2.5 text-[26px] leading-tight font-medium tabular-nums">
               {{
                 occupancyKpi()?.value == null ? '--' : (occupancyKpi()!.value! | number: '1.0-0')
               }}
@@ -50,12 +57,15 @@
           }
         </div>
 
-        <div class="kpi">
-          <h3>{{ ctx.isToday() ? i18n.t('todaysFootfall') : i18n.t('footfall') }}</h3>
+        <!-- inset divider: vertical on desktop, horizontal once the pair stacks -->
+        <div
+          class="relative flex min-h-[134px] flex-col pt-4 pe-4 pb-3.5 ps-8 before:absolute before:inset-y-4 before:start-0 before:w-px before:bg-[#dfe7f0] max-[560px]:ps-4 max-[560px]:before:inset-x-4 max-[560px]:before:top-0 max-[560px]:before:bottom-auto max-[560px]:before:h-px max-[560px]:before:w-auto"
+        >
+          <h3 class="text-base font-medium">{{ ctx.isToday() ? "Today's Footfall" : 'Footfall' }}</h3>
           @if (footfallLoading()) {
             <ng-container *ngTemplateOutlet="kpiSkeleton" />
           } @else {
-            <div class="kpi-value tnum">
+            <div class="my-2.5 text-[26px] leading-tight font-medium tabular-nums">
               {{ data()?.footfall == null ? '--' : (data()!.footfall! | number) }}
             </div>
             <ng-container
@@ -68,12 +78,14 @@
         </div>
       </article>
 
-      <article class="card kpi">
-        <h3>{{ i18n.t('avgDwellTime') }}</h3>
+      <article class="card flex min-h-[134px] flex-col px-4 pt-4 pb-3.5">
+        <h3 class="text-base font-medium">Avg Dwell Time</h3>
         @if (dwellLoading()) {
           <ng-container *ngTemplateOutlet="kpiSkeleton" />
         } @else {
-          <div class="kpi-value tnum">{{ data()?.dwell ? dwellText(data()!.dwell) : '--' }}</div>
+          <div class="my-2.5 text-[26px] leading-tight font-medium tabular-nums">
+            {{ data()?.dwell ? formatMinutes(data()!.dwell) : '--' }}
+          </div>
           <ng-container
             *ngTemplateOutlet="
               trendTpl;
@@ -84,109 +96,110 @@
       </article>
     </div>
 
-    <article class="card chart-card" aria-labelledby="occ-title">
-      <header>
-        <h3 id="occ-title" class="card-title">{{ i18n.t('overallOccupancy') }}</h3>
-        <span class="legend"
-          ><span class="dot" style="background: var(--brand)"></span>{{ i18n.t('occupancy') }}</span
-        >
+    <article class="card p-4" aria-labelledby="occ-title">
+      <header class="mb-2 flex flex-wrap items-center justify-between gap-3">
+        <h3 id="occ-title" class="card-title">Overall Occupancy</h3>
+        <ng-container
+          *ngTemplateOutlet="legend; context: { $implicit: 'Occupancy', color: '#009490' }"
+        />
       </header>
-      <div class="chart-box">
+      <div class="relative h-[290px] max-[560px]:h-60">
         @if (!occupancyLoading()) {
           <app-chart
             type="line"
             [data]="occupancyChart()"
             [options]="occupancyOptions()"
-            [label]="i18n.t('overallOccupancy')"
+            label="Overall Occupancy"
           />
           @if (!occupancyHasData()) {
-            <div class="chart-empty">
-              <strong>{{ i18n.t('noData') }}</strong><span>{{ i18n.t('noDataPeriod') }}</span>
-            </div>
+            <ng-container *ngTemplateOutlet="chartEmpty" />
           }
         } @else {
-          <span class="skeleton fill"></span>
+          <span class="skeleton size-full"></span>
         }
       </div>
     </article>
   </section>
 
-  <!-- Demographics -->
-  <section aria-labelledby="demo-section">
-    <h2 id="demo-section" class="section-title">{{ i18n.t('demographics') }}</h2>
+  <section class="flex flex-col gap-3.5" aria-labelledby="demo-section">
+    <h2 id="demo-section" class="section-title mt-1">Demographics</h2>
 
-    <div class="demo-grid">
-      <article class="card chart-card" aria-labelledby="split-title">
-        <header>
-          <h3 id="split-title" class="card-title">{{ i18n.t('chartOfDemographics') }}</h3>
+    <div
+      class="grid grid-cols-[minmax(280px,1fr)_minmax(0,2.45fr)] items-start gap-3 max-[1180px]:grid-cols-1"
+    >
+      <article class="card p-4" aria-labelledby="split-title">
+        <header class="mb-2">
+          <h3 id="split-title" class="card-title">Chart of Demographics</h3>
         </header>
-        <div class="split">
-          <div class="donut">
+        <div
+          class="flex flex-col gap-[18px] px-1 pt-3.5 pb-3 max-[1180px]:flex-row max-[1180px]:items-center max-[1180px]:justify-center max-[1180px]:gap-10 max-[560px]:flex-col max-[560px]:items-start"
+        >
+          <div class="relative size-[180px]">
             @if (!demographicsLoading()) {
               <app-chart
                 type="doughnut"
                 [data]="splitChart()"
                 [options]="doughnutOptions()"
-                [label]="i18n.t('chartOfDemographics')"
+                label="Chart of Demographics"
               />
-              <div class="donut-center">
-                <span>{{ i18n.t('totalCrowd') }}</span>
-                <strong>{{ genderSplit() ? '100%' : '--' }}</strong>
+              <div
+                class="pointer-events-none absolute inset-0 grid place-content-center text-center"
+              >
+                <span class="text-xs font-light">Total Crowd</span>
+                <strong class="font-medium">{{ genderSplit() ? '100%' : '--' }}</strong>
               </div>
             } @else {
-              <span class="skeleton fill round"></span>
+              <span class="skeleton size-full rounded-full!"></span>
             }
           </div>
-          <ul class="people">
-            <li>
-              <app-icon name="male" [size]="30" class="male" />
+          <ul class="flex flex-col gap-2.5 text-[15px]">
+            <li class="flex items-center gap-2">
+              <app-icon name="male" [size]="30" class="text-teal-dark" />
               <span
-                ><strong class="tnum">{{
+                ><strong class="font-medium tabular-nums">{{
                   genderSplit() ? genderSplit()!.male + '%' : '--'
                 }}</strong>
-                {{ i18n.t('males') }}</span
+                Males</span
               >
             </li>
-            <li>
-              <app-icon name="female" [size]="30" class="female" />
+            <li class="flex items-center gap-2">
+              <app-icon name="female" [size]="30" class="text-teal-light" />
               <span
-                ><strong class="tnum">{{
+                ><strong class="font-medium tabular-nums">{{
                   genderSplit() ? genderSplit()!.female + '%' : '--'
                 }}</strong>
-                {{ i18n.t('females') }}</span
+                Females</span
               >
             </li>
           </ul>
         </div>
       </article>
 
-      <article class="card chart-card" aria-labelledby="demo-title">
-        <header>
-          <h3 id="demo-title" class="card-title">{{ i18n.t('demographicsAnalysis') }}</h3>
-          <span class="legends">
-            <span class="legend"
-              ><span class="dot" style="background: #7fb2b1"></span>{{ i18n.t('male') }}</span
-            >
-            <span class="legend"
-              ><span class="dot" style="background: #b5e0df"></span>{{ i18n.t('female') }}</span
-            >
+      <article class="card p-4" aria-labelledby="demo-title">
+        <header class="mb-2 flex flex-wrap items-center justify-between gap-3">
+          <h3 id="demo-title" class="card-title">Demographics Analysis</h3>
+          <span class="flex gap-3.5">
+            <ng-container
+              *ngTemplateOutlet="legend; context: { $implicit: 'Male', color: '#7fb2b1' }"
+            />
+            <ng-container
+              *ngTemplateOutlet="legend; context: { $implicit: 'Female', color: '#b5e0df' }"
+            />
           </span>
         </header>
-        <div class="chart-box tall">
+        <div class="relative h-[360px] max-[560px]:h-[260px]">
           @if (!demographicsLoading()) {
             <app-chart
               type="line"
               [data]="demographicsChart()"
               [options]="demographicsOptions()"
-              [label]="i18n.t('demographicsAnalysis')"
+              label="Demographics Analysis"
             />
             @if (!genderSplit()) {
-              <div class="chart-empty">
-                <strong>{{ i18n.t('noData') }}</strong><span>{{ i18n.t('noDataPeriod') }}</span>
-              </div>
+              <ng-container *ngTemplateOutlet="chartEmpty" />
             }
           } @else {
-            <span class="skeleton fill"></span>
+            <span class="skeleton size-full"></span>
           }
         </div>
       </article>
@@ -194,20 +207,36 @@
   </section>
 </div>
 
+<ng-template #legend let-label let-color="color">
+  <span class="inline-flex items-center gap-1.5 text-sm text-ink-3">
+    <span class="size-2 rounded-full" [style.background]="color"></span>{{ label }}
+  </span>
+</ng-template>
+
+<ng-template #chartEmpty>
+  <div
+    class="pointer-events-none absolute inset-[20px_0_50px_50px] grid place-content-center gap-0.5 text-center text-ink-3"
+  >
+    <strong class="font-medium text-ink-2">No data</strong>
+    <span>Nothing recorded for this period.</span>
+  </div>
+</ng-template>
+
 <ng-template #kpiSkeleton>
-  <span class="skeleton" style="height: 34px; width: 45%; margin: 8px 0 12px"></span>
-  <span class="skeleton" style="height: 16px; width: 70%"></span>
+  <span class="skeleton mt-2 mb-3 h-[34px] w-[45%]"></span>
+  <span class="skeleton h-4 w-[70%]"></span>
 </ng-template>
 
 <ng-template #trendTpl let-t let-pending="pending">
-  <div class="trend" [attr.data-dir]="t?.dir">
+  <div class="mt-auto flex flex-col items-start gap-0.5 text-[15px] font-light text-ink-2">
     @if (pending) {
-      <span class="skeleton" style="height: 14px; width: 18px"></span>
-      <span class="muted">{{ i18n.t('comparing') }}</span>
+      <span class="skeleton h-3.5 w-[18px]"></span>
+      <span class="text-ink-3">Comparing…</span>
     } @else if (t) {
       @if (t.dir !== 'flat') {
         <app-icon
           class="flip-rtl"
+          [class]="t.dir === 'up' ? 'text-up' : 'text-down'"
           [name]="t.dir === 'up' ? 'trendUp' : 'trendDown'"
           [size]="18"
           [stroke]="1.8"
@@ -215,12 +244,12 @@
       }
       <span>
         @if (t.dir !== 'flat') {
-          <span class="tnum">{{ t.pct | number: '1.0-0' }}%</span>
+          <span class="tabular-nums">{{ t.pct | number: '1.0-0' }}%</span>
         }
         {{ t.text }}
       </span>
     } @else {
-      <span class="muted">{{ i18n.t('noComparison') }}</span>
+      <span class="text-ink-3">No data to compare</span>
     }
   </div>
 </ng-template>

@@ -1,21 +1,27 @@
-<app-page-header [title]="i18n.t('crowdEntries')" />
+<app-page-header title="Crowd Entries" />
 
 @if (error()) {
-  <div class="banner error" role="alert">
+  <div class="banner error mb-3.5" role="alert">
     <app-icon name="alert" [size]="16" /> {{ error() }}
-    <button class="btn sm" type="button" (click)="reload()">{{ i18n.t('retry') }}</button>
+    <button class="btn sm" type="button" (click)="reload()">Retry</button>
   </div>
 }
 
-<div class="table-wrap" [class.dim]="loading() && result()" [attr.aria-busy]="loading()">
-  <table>
+<div
+  class="overflow-x-auto rounded-lg border border-[#dcdfe3] bg-surface transition-opacity duration-200"
+  [class.opacity-55]="loading() && result()"
+  [attr.aria-busy]="loading()"
+>
+  <table
+    class="w-full min-w-[720px] border-collapse text-[15px] [&_td]:h-[49px] [&_td]:border-t [&_td]:border-[#e6e6e6] [&_td]:px-6 [&_td]:whitespace-nowrap [&_td]:text-muted [&_th]:h-[54px] [&_th]:bg-table-head [&_th]:px-6 [&_th]:text-start [&_th]:font-medium [&_th]:whitespace-nowrap"
+  >
     <thead>
       <tr>
-        <th scope="col">{{ i18n.t('name') }}</th>
-        <th scope="col">{{ i18n.t('sex') }}</th>
-        <th scope="col">{{ i18n.t('entry') }}</th>
-        <th scope="col">{{ i18n.t('exit') }}</th>
-        <th scope="col">{{ i18n.t('dwellTime') }}</th>
+        <th scope="col">Name</th>
+        <th scope="col">Sex</th>
+        <th scope="col">Entry</th>
+        <th scope="col">Exit</th>
+        <th scope="col">Dwell Time</th>
       </tr>
     </thead>
     <tbody>
@@ -23,41 +29,52 @@
         @for (_ of skeletonRows; track $index) {
           <tr>
             <td>
-              <div class="person">
-                <span class="skeleton" style="width: 28px; height: 28px; border-radius: 50%"></span>
-                <span class="skeleton" style="height: 14px; width: 130px"></span>
+              <div class="flex items-center gap-2">
+                <span class="skeleton size-7 rounded-full!"></span>
+                <span class="skeleton h-3.5 w-32"></span>
               </div>
             </td>
-            <td><span class="skeleton" style="height: 14px; width: 54px"></span></td>
-            <td><span class="skeleton" style="height: 14px; width: 70px"></span></td>
-            <td><span class="skeleton" style="height: 14px; width: 70px"></span></td>
-            <td><span class="skeleton" style="height: 14px; width: 44px"></span></td>
+            <td><span class="skeleton h-3.5 w-14"></span></td>
+            <td><span class="skeleton h-3.5 w-[70px]"></span></td>
+            <td><span class="skeleton h-3.5 w-[70px]"></span></td>
+            <td><span class="skeleton h-3.5 w-11"></span></td>
           </tr>
         }
       } @else {
         @for (r of records(); track trackRecord(r)) {
-          <tr>
+          <tr class="hover:bg-[#fafbfb]">
             <td>
-              <div class="person">
-                <span class="avatar" [style.background]="tint(r)" aria-hidden="true">{{
-                  initials(r.personName)
-                }}</span>
-                <span class="name" [title]="r.zoneName">{{
-                  r.personName || i18n.t('visitor')
-                }}</span>
+              <div class="flex items-center gap-2">
+                <span
+                  class="grid size-[26px] flex-none place-items-center rounded-full text-[10.5px] font-semibold tracking-[0.02em] text-white"
+                  [style.background]="tint(r)"
+                  aria-hidden="true"
+                  >{{ initials(r.personName) }}</span
+                >
+                <span [title]="r.zoneName">{{ r.personName || 'Visitor' }}</span>
               </div>
             </td>
-            <td>{{ gender(r) ? i18n.t(gender(r)!) : '--' }}</td>
-            <td class="tnum" [title]="fullDate(r.entryUtc)">{{ time(r.entryUtc) }}</td>
-            <td class="tnum" [title]="fullDate(r.exitUtc)">{{ time(r.exitUtc) }}</td>
-            <td class="tnum">{{ dwell(r) }}</td>
+            <td>
+              <span>{{
+                gender(r) === 'male' ? 'Male' : gender(r) === 'female' ? 'Female' : '--'
+              }}</span>
+            </td>
+            <td class="tabular-nums" [title]="fullDate(r.entryUtc)">
+              <span>{{ time(r.entryUtc) }}</span>
+            </td>
+            <td class="tabular-nums" [title]="fullDate(r.exitUtc)">
+              <span>{{ time(r.exitUtc) }}</span>
+            </td>
+            <td class="tabular-nums">
+              <span>{{ dwell(r) }}</span>
+            </td>
           </tr>
         } @empty {
           <tr>
             <td colspan="5">
               <div class="empty">
-                <strong>{{ i18n.t('noEntries') }}</strong>
-                <span>{{ i18n.t('noEntriesHint') }}</span>
+                <strong>No entries found</strong>
+                <span>No visitors were recorded for this site on the selected day.</span>
               </div>
             </td>
           </tr>
@@ -68,57 +85,63 @@
 </div>
 
 @if (totalPages() > 1) {
-  <nav class="pager" [attr.aria-label]="i18n.t('page')">
+  <nav
+    class="mt-4 flex flex-wrap items-center justify-center gap-2 text-[15px]"
+    aria-label="Pagination"
+  >
     <button
-      class="nav"
       type="button"
+      class="grid h-8 w-7 cursor-pointer place-items-center disabled:cursor-not-allowed disabled:opacity-35"
       (click)="goTo(page() - 1)"
       [disabled]="page() <= 1"
-      [attr.aria-label]="i18n.t('previousPage')"
+      aria-label="Previous page"
     >
       <app-icon name="chevronLeft" [size]="18" class="flip-rtl" />
     </button>
+
     @for (item of pageItems(); track item.kind === 'page' ? 'p' + item.n : 'g' + item.id) {
       @if (item.kind === 'page') {
         <button
           type="button"
-          class="num tnum"
-          [class.current]="item.n === page()"
+          class="relative h-8 min-w-7 cursor-pointer px-1 tabular-nums hover:text-brand"
           [attr.aria-current]="item.n === page() ? 'page' : null"
-          [attr.aria-label]="i18n.t('page') + ' ' + item.n"
+          [attr.aria-label]="'Page ' + item.n"
           (click)="goTo(item.n)"
         >
           {{ item.n | number }}
+          @if (item.n === page()) {
+            <span class="absolute inset-x-1 bottom-0.5 h-[3px] rounded-sm bg-brand"></span>
+          }
         </button>
       } @else if (jumpGap() === item.id) {
-        <label class="jump">
-          <span class="sr-only">{{ i18n.t('page') }}</span>
-          <input
-            type="number"
-            min="1"
-            [max]="totalPages()"
-            (keydown.enter)="submitJump($event)"
-            (keydown.escape)="jumpGap.set(null)"
-            (blur)="submitJump($event)"
-          />
-        </label>
+        <input
+          type="number"
+          min="1"
+          aria-label="Go to page"
+          class="h-[30px] w-16 rounded border border-brand px-1.5 text-center outline-none focus:ring-3 focus:ring-brand-ring"
+          [max]="totalPages()"
+          (keydown.enter)="submitJump($event)"
+          (keydown.escape)="jumpGap.set(null)"
+          (blur)="submitJump($event)"
+        />
       } @else {
         <button
           type="button"
-          class="gap"
+          class="h-7 min-w-7 cursor-pointer rounded border border-ink leading-none hover:border-brand hover:text-brand"
           (click)="openJump(item.id)"
-          [attr.aria-label]="i18n.t('page') + '…'"
+          aria-label="Jump to page"
         >
           …
         </button>
       }
     }
+
     <button
-      class="nav"
       type="button"
+      class="grid h-8 w-7 cursor-pointer place-items-center disabled:cursor-not-allowed disabled:opacity-35"
       (click)="goTo(page() + 1)"
       [disabled]="page() >= totalPages()"
-      [attr.aria-label]="i18n.t('nextPage')"
+      aria-label="Next page"
     >
       <app-icon name="chevronRight" [size]="18" class="flip-rtl" />
     </button>

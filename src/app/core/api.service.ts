@@ -13,15 +13,10 @@ import {
   Site,
 } from './models';
 
-/** Windows ending at least this long ago are treated as immutable history and cached. */
+// past windows don't change, so cache them once they're this old
 const SETTLED_MS = 10 * 60_000;
 const CACHE_LIMIT = 300;
 
-/**
- * Thin typed client for the Crowd Management REST API.
- * Analytics over past windows never change, and the backend is comparatively slow
- * (seconds per aggregation), so settled windows are memoised in memory for the session.
- */
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private readonly http = inject(HttpClient);
@@ -78,7 +73,7 @@ export class ApiService {
     if (hit) return hit;
 
     const shared$ = request$.pipe(
-      // Never keep failures: drop the entry so the next attempt retries.
+      // don't cache errors
       tap({ error: () => this.cache.delete(key) }),
       shareReplay({ bufferSize: 1, refCount: false }),
     );

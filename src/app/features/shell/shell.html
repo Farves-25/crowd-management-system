@@ -1,13 +1,13 @@
-<div class="layout" [class.collapsed]="collapsed()" [class.nav-open]="navOpen()">
-  <aside class="sidebar" [attr.aria-label]="i18n.t('overview')">
+<div
+  class="layout"
+  [dir]="direction.dir()"
+  [class.collapsed]="collapsed()"
+  [class.nav-open]="navOpen()"
+>
+  <aside class="sidebar" aria-label="Overview">
     <div class="brand">
       <app-logo class="brand-logo" ink="#1f3b3b" />
-      <button
-        class="icon-btn menu"
-        type="button"
-        (click)="toggleMenu()"
-        [attr.aria-label]="i18n.t('openMenu')"
-      >
+      <button class="icon-btn menu" type="button" (click)="toggleMenu()" aria-label="Toggle menu">
         <app-icon name="menu" [size]="22" />
       </button>
     </div>
@@ -17,25 +17,25 @@
         routerLink="/dashboard"
         routerLinkActive="active"
         ariaCurrentWhenActive="page"
-        [attr.title]="i18n.t('overview')"
+        title="Overview"
       >
         <app-icon name="home" [size]="24" />
-        <span class="label">{{ i18n.t('overview') }}</span>
+        <span class="label">Overview</span>
       </a>
       <a
         routerLink="/entries"
         routerLinkActive="active"
         ariaCurrentWhenActive="page"
-        [attr.title]="i18n.t('crowdEntries')"
+        title="Crowd Entries"
       >
         <app-icon name="entries" [size]="24" />
-        <span class="label">{{ i18n.t('crowdEntries') }}</span>
+        <span class="label">Crowd Entries</span>
       </a>
     </nav>
 
-    <button class="logout" type="button" (click)="logout()" [attr.title]="i18n.t('logout')">
+    <button class="logout" type="button" (click)="logout()" title="Logout">
       <app-icon name="power" [size]="24" />
-      <span class="label">{{ i18n.t('logout') }}</span>
+      <span class="label">Logout</span>
     </button>
   </aside>
 
@@ -43,7 +43,7 @@
     class="scrim"
     type="button"
     tabindex="-1"
-    [attr.aria-label]="i18n.t('close')"
+    aria-label="Close"
     (click)="navOpen.set(false)"
   ></button>
 
@@ -53,51 +53,59 @@
         class="icon-btn mobile-menu"
         type="button"
         (click)="toggleMenu()"
-        [attr.aria-label]="i18n.t('openMenu')"
+        aria-label="Toggle menu"
       >
         <app-icon name="menu" [size]="22" />
       </button>
 
-      <span class="app-title">{{ i18n.t('appTitle') }}</span>
+      <span class="app-title">Crowd Solutions</span>
       <span class="divider" aria-hidden="true"></span>
 
-      <label class="site">
-        <span class="sr-only">{{ i18n.t('site') }}</span>
+      <div class="site" [class.open]="siteSelect.panelOpen">
         <app-icon name="pin" [size]="20" class="site-pin" />
-        <select
-          [value]="ctx.site()?.siteId ?? ''"
-          (change)="onSiteChange($event)"
+        <mat-select
+          #siteSelect
+          aria-label="Site"
+          panelClass="site-panel"
+          [value]="ctx.site()?.siteId"
+          (valueChange)="ctx.selectSite($event)"
           [disabled]="!ctx.sites().length"
+          [placeholder]="ctx.sitesLoading() ? 'Loading sites…' : 'Select site'"
+          disableOptionCentering
         >
-          @if (!ctx.sites().length) {
-            <option value="">{{ ctx.sitesLoading() ? i18n.t('loadingSites') : '—' }}</option>
-          }
+          <mat-select-trigger>{{ ctx.site()?.name }}</mat-select-trigger>
           @for (s of ctx.sites(); track s.siteId) {
-            <option [value]="s.siteId" [selected]="s.siteId === ctx.site()?.siteId">
-              {{ s.name }}
-            </option>
+            <mat-option [value]="s.siteId">
+              <span class="opt">
+                <app-icon
+                  [name]="s.siteId === ctx.site()?.siteId ? 'pin' : 'pinOutline'"
+                  [size]="18"
+                />
+                <span>{{ s.name }}</span>
+              </span>
+            </mat-option>
           }
-        </select>
+        </mat-select>
         <app-icon name="chevronDown" [size]="20" class="site-chev" />
-      </label>
+      </div>
 
       <div class="right">
-        <div class="lang" role="group" [attr.aria-label]="i18n.t('language')">
+        <div class="lang" role="group" aria-label="Language">
           <button
             type="button"
             lang="en"
-            [class.on]="i18n.lang() === 'en'"
-            [attr.aria-pressed]="i18n.lang() === 'en'"
-            (click)="i18n.set('en')"
+            [class.on]="!direction.rtl()"
+            [attr.aria-pressed]="!direction.rtl()"
+            (click)="direction.set('ltr')"
           >
             En
           </button>
           <button
             type="button"
             lang="ar"
-            [class.on]="i18n.lang() === 'ar'"
-            [attr.aria-pressed]="i18n.lang() === 'ar'"
-            (click)="i18n.set('ar')"
+            [class.on]="direction.rtl()"
+            [attr.aria-pressed]="direction.rtl()"
+            (click)="direction.set('rtl')"
           >
             ع
           </button>
@@ -107,7 +115,7 @@
           class="icon-btn bell"
           type="button"
           (click)="openAlerts()"
-          [attr.aria-label]="i18n.t('alerts')"
+          aria-label="Alerts"
           aria-haspopup="dialog"
           [attr.aria-expanded]="alertsOpen()"
         >
@@ -127,15 +135,13 @@
       <div class="notices">
         @if (ctx.sitesError()) {
           <div class="banner error" role="alert">
-            <app-icon name="alert" [size]="16" /> {{ i18n.t('sitesFailed') }}
-            <button class="btn sm" type="button" (click)="ctx.loadSites()">
-              {{ i18n.t('retry') }}
-            </button>
+            <app-icon name="alert" [size]="16" /> Could not load sites.
+            <button class="btn sm" type="button" (click)="ctx.loadSites()">Retry</button>
           </div>
         }
         @if (offline()) {
           <div class="banner" role="status">
-            <span class="spinner"></span> {{ i18n.t('offline') }}
+            <span class="spinner"></span> Live updates are disconnected. Reconnecting…
           </div>
         }
       </div>
@@ -151,12 +157,12 @@
   <div class="drawer-scrim" (click)="closeAlerts()"></div>
   <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="alerts-title">
     <header>
-      <h2 id="alerts-title">{{ i18n.t('alerts') }}</h2>
+      <h2 id="alerts-title">Alerts</h2>
       <button
         class="icon-btn"
         type="button"
         (click)="closeAlerts()"
-        [attr.aria-label]="i18n.t('close')"
+        aria-label="Close"
         id="alerts-close"
       >
         <app-icon name="x" [size]="22" />
@@ -168,13 +174,13 @@
         <li class="alert-card" [class.fresh]="!a.read">
           <div class="when">
             <span>{{ alertDate(a) }}</span>
-            <strong class="tnum">{{ alertTime(a) }}</strong>
+            <strong class="tabular-nums">{{ alertTime(a) }}</strong>
           </div>
           <div class="what">{{ alertTitle(a) }}</div>
           <div class="where">
             <span class="zone">
               <app-icon name="pinOutline" [size]="18" />
-              {{ a.zoneName ?? i18n.t('unknownZone') }}
+              {{ a.zoneName ?? 'Unknown zone' }}
             </span>
             @if (a.severity !== 'unknown') {
               <span class="sev" [class]="a.severity">{{ severityLabel(a) }}</span>
@@ -184,17 +190,15 @@
       } @empty {
         <li class="empty">
           <app-icon name="bell" [size]="28" />
-          <strong>{{ i18n.t('noAlerts') }}</strong>
-          <span>{{ i18n.t('noAlertsHint') }}</span>
+          <strong>No alerts yet</strong>
+          <span>Entry and exit alerts for this site appear here in real time.</span>
         </li>
       }
     </ul>
 
     @if (siteAlerts().length) {
       <footer>
-        <button class="btn sm ghost" type="button" (click)="socket.clearAlerts()">
-          {{ i18n.t('clearAll') }}
-        </button>
+        <button class="btn sm ghost" type="button" (click)="socket.clearAlerts()">Clear all</button>
       </footer>
     }
   </aside>

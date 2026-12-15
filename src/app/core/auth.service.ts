@@ -9,13 +9,13 @@ const STORAGE_KEY = 'cms.session';
 
 interface Session {
   token: string;
-  /** Expiry in epoch millis, taken from the JWT `exp` claim. */
+  // ms, from the `exp` claim
   exp: number;
   name: string;
   email: string;
 }
 
-/** Reads the JWT payload. The signature is verified by the server; this is only for UI info + expiry. */
+// just for the name/expiry in the UI, the server checks the signature
 function decodeJwt(token: string): Record<string, unknown> | null {
   try {
     const part = token.split('.')[1];
@@ -31,10 +31,7 @@ function decodeJwt(token: string): Record<string, unknown> | null {
   }
 }
 
-/**
- * Owns the authenticated session. The token is kept in sessionStorage (scoped to the tab,
- * cleared when it closes) and is never logged. The session ends automatically at JWT expiry.
- */
+// token goes in sessionStorage: per tab, gone when the tab closes
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
@@ -53,7 +50,6 @@ export class AuthService {
     this.scheduleExpiry();
   }
 
-  /** Current bearer token, or null when signed out / expired. */
   token(): string | null {
     const s = this.session();
     if (!s) return null;
@@ -113,7 +109,7 @@ export class AuthService {
     if (this.expiryTimer) clearTimeout(this.expiryTimer);
     const s = this.session();
     if (!s) return;
-    // setTimeout overflows past ~24.8 days; JWTs here last an hour, but clamp anyway.
+    // setTimeout breaks for delays over ~24.8 days
     const delay = Math.min(Math.max(s.exp - Date.now(), 0), 2_147_000_000);
     this.expiryTimer = setTimeout(() => this.logout('expired'), delay);
   }
@@ -138,7 +134,7 @@ export class AuthService {
       if (s) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(s));
       else sessionStorage.removeItem(STORAGE_KEY);
     } catch {
-      /* storage unavailable (private mode) — session stays in memory only */
+      /* private mode etc. - just keep it in memory */
     }
   }
 }

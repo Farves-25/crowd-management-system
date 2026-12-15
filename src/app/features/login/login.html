@@ -1,31 +1,31 @@
 <main class="page">
   <div class="lang">
-    <button type="button" [class.on]="i18n.lang() === 'en'" (click)="i18n.set('en')" lang="en">
+    <button type="button" [class.on]="!direction.rtl()" (click)="direction.set('ltr')" lang="en">
       En
     </button>
-    <button type="button" [class.on]="i18n.lang() === 'ar'" (click)="i18n.set('ar')" lang="ar">
+    <button type="button" [class.on]="direction.rtl()" (click)="direction.set('rtl')" lang="ar">
       ع
     </button>
   </div>
 
   <h1 class="welcome">
-    <span>{{ i18n.t('welcome1') }}</span>
-    <span>{{ i18n.t('welcome2') }}</span>
+    <span>Welcome to the</span>
+    <span>Crowd Management System</span>
   </h1>
 
   <section class="login-card" aria-labelledby="login-title">
     <header>
       <app-logo ink="#18474a" />
-      <h2 id="login-title" class="sr-only">{{ i18n.t('login') }}</h2>
+      <h2 id="login-title" class="sr-only">Login</h2>
     </header>
 
     <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
       @if (reason() === 'expired' || reason() === 'unauthorized') {
-        <div class="banner" role="status">{{ i18n.t('sessionEnded') }}</div>
+        <div class="banner" role="status">Your session has ended. Please sign in again.</div>
       }
 
       <div class="field" [class.invalid]="invalid('email')">
-        <label for="email">{{ i18n.t('loginId') }} <span aria-hidden="true">*</span></label>
+        <label for="email">Log In <span aria-hidden="true">*</span></label>
         <input
           id="email"
           type="email"
@@ -40,14 +40,14 @@
         <span id="email-err" class="field-err">
           {{
             form.controls.email.hasError('required')
-              ? i18n.t('emailRequired')
-              : i18n.t('emailInvalid')
+              ? 'Email is required.'
+              : 'Enter a valid email address.'
           }}
         </span>
       }
 
       <div class="field has-trail" [class.invalid]="invalid('password')">
-        <label for="password">{{ i18n.t('password') }} <span aria-hidden="true">*</span></label>
+        <label for="password">Password <span aria-hidden="true">*</span></label>
         <input
           id="password"
           [type]="showPassword() ? 'text' : 'password'"
@@ -61,14 +61,14 @@
           type="button"
           class="trail"
           (click)="showPassword.set(!showPassword())"
-          [attr.aria-label]="showPassword() ? i18n.t('hidePassword') : i18n.t('showPassword')"
+          [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
           [attr.aria-pressed]="showPassword()"
         >
           <app-icon [name]="showPassword() ? 'eyeOff' : 'eye'" [size]="24" />
         </button>
       </div>
       @if (invalid('password')) {
-        <span id="password-err" class="field-err">{{ i18n.t('passwordRequired') }}</span>
+        <span id="password-err" class="field-err">Password is required.</span>
       }
 
       @if (error()) {
@@ -80,9 +80,9 @@
 
       <button class="btn primary submit" type="submit" [disabled]="submitting()">
         @if (submitting()) {
-          <span class="spinner"></span> {{ i18n.t('signingIn') }}
+          <span class="spinner"></span> Signing in…
         } @else {
-          {{ i18n.t('login') }}
+          Login
         }
       </button>
     </form>

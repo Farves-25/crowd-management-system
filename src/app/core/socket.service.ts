@@ -32,7 +32,7 @@ const toTs = (o: Raw): number => {
   return Number.isFinite(parsed) ? parsed : Date.now();
 };
 
-/** Socket payloads may arrive as an object or a JSON string; accept both. */
+// payloads come either as objects or JSON strings
 const asObject = (data: unknown): Raw | null => {
   if (typeof data === 'string') {
     try {
@@ -46,12 +46,7 @@ const asObject = (data: unknown): Raw | null => {
 
 let alertSeq = 0;
 
-/**
- * Real-time channel (Socket.IO). Listens to:
- *  - `alert`: entry/exit movement in a zone, with severity
- *  - `live_occupancy`: current occupancy for a zone/floor
- * Payloads are normalised defensively because the contract only describes them in prose.
- */
+// The event payloads aren't in swagger (only described in the brief), so parsing is lenient.
 @Injectable({ providedIn: 'root' })
 export class SocketService {
   private readonly auth = inject(AuthService);
@@ -61,7 +56,6 @@ export class SocketService {
   readonly alerts = signal<CrowdAlert[]>([]);
   readonly unreadCount = computed(() => this.alerts().filter((a) => !a.read).length);
 
-  /** Latest count per (siteId, scope). */
   private readonly occupancy = signal<Map<string, LiveOccupancyEvent>>(new Map());
 
   connect(): void {
@@ -98,11 +92,7 @@ export class SocketService {
     this.occupancy.set(new Map());
   }
 
-  /**
-   * Live occupancy for a site: sums the latest per-zone/floor counts, or uses a site-wide
-   * count when the event carries no zone. Returns null when nothing has been received.
-   * Reads a signal, so calling it inside `computed()` tracks updates.
-   */
+  // sum of the latest per-zone counts, or the site-wide count if events have no zone
   liveOccupancyFor(siteId: string): { count: number; ts: number } | null {
     let siteWide: LiveOccupancyEvent | null = null;
     let sum = 0;

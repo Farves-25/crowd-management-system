@@ -23,7 +23,6 @@ import {
 } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { ContextService } from '../../core/context.service';
-import { I18nKey, I18nService } from '../../core/i18n.service';
 import { DemographicsBucket, OccupancyBucket, Site } from '../../core/models';
 import { SocketService } from '../../core/socket.service';
 import {
@@ -46,7 +45,7 @@ const TEAL_LINE = '#5fa8a4';
 const MALE = '#7fb2b1';
 const FEMALE = '#b5e0df';
 
-/** `undefined` = still loading, `null` = failed / unavailable. */
+// undefined = loading, null = failed
 type Loadable<T> = T | null | undefined;
 
 interface Metrics {
@@ -64,7 +63,6 @@ interface DashboardState extends Metrics {
   date: string;
   isToday: boolean;
   fetchedAt: number;
-  /** Hour slots of the selected day (UTC millis of each slot start). */
   slots: number[];
 }
 
@@ -78,14 +76,14 @@ const EMPTY_METRICS: Metrics = {
   demographics: undefined,
 };
 
-const FAILED_LABEL: Record<keyof Metrics, I18nKey> = {
-  footfall: 'footfall',
-  prevFootfall: 'footfall',
-  dwell: 'avgDwellTime',
-  prevDwell: 'avgDwellTime',
-  occupancy: 'occupancy',
-  prevOccupancy: 'occupancy',
-  demographics: 'demographics',
+const FAILED_LABEL: Record<keyof Metrics, string> = {
+  footfall: 'Footfall',
+  prevFootfall: 'Footfall',
+  dwell: 'Avg Dwell Time',
+  prevDwell: 'Avg Dwell Time',
+  occupancy: 'Occupancy',
+  prevOccupancy: 'Occupancy',
+  demographics: 'Demographics',
 };
 
 export interface Trend {
@@ -94,7 +92,7 @@ export interface Trend {
   text: string;
 }
 
-/** Places hourly buckets into the day's hour slots (handles half-hour timezone offsets). */
+// matches by time, not index, so half-hour offsets (India) still line up
 function slotValues<T extends { utc: number }>(
   slots: number[],
   buckets: Loadable<T[]>,
@@ -114,12 +112,11 @@ function slotValues<T extends { utc: number }>(
   imports: [ChartView, Icon, DecimalPipe, NgTemplateOutlet, PageHeader],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './dashboard.html',
-  styleUrl: './dashboard.scss',
+  host: { class: 'block' },
 })
 export class Dashboard {
   private readonly api = inject(ApiService);
   protected readonly ctx = inject(ContextService);
-  protected readonly i18n = inject(I18nService);
   private readonly socket = inject(SocketService);
 
   private readonly refreshTick = signal(0);
@@ -127,28 +124,19 @@ export class Dashboard {
   private readonly failedKeys = signal<(keyof Metrics)[]>([]);
   protected readonly loading = signal(true);
   protected readonly slow = signal(false);
-  /** Ticks every minute so the LIVE marker moves along the chart. */
   private readonly now = signal(Date.now());
 
-  protected dwellText(min: number | null | undefined): string {
-    return formatMinutes(min, {
-      h: this.i18n.t('unitH'),
-      min: this.i18n.t('unitMin'),
-      sec: this.i18n.t('unitSec'),
-    });
-  }
+  protected readonly formatMinutes = formatMinutes;
 
   protected readonly failed = computed(() => [
-    ...new Set(this.failedKeys().map((k) => this.i18n.t(FAILED_LABEL[k]))),
+    ...new Set(this.failedKeys().map((k) => FAILED_LABEL[k])),
   ]);
 
-  /** Real-time occupancy from Socket.IO for the selected site (null until an event arrives). */
   private readonly live = computed(() => {
     const site = this.ctx.site();
     return site ? this.socket.liveOccupancyFor(site.siteId) : null;
   });
 
-  // ---------- Per-section loading flags ----------
   protected readonly footfallLoading = computed(() => this.data()?.footfall === undefined);
   protected readonly dwellLoading = computed(() => this.data()?.dwell === undefined);
   protected readonly occupancyLoading = computed(() => this.data()?.occupancy === undefined);
@@ -163,20 +151,13 @@ export class Dashboard {
       return {
         pct: 0,
         dir: 'flat',
-        text: this.i18n.t(today ? 'sameAsYesterday' : 'sameAsPrevDay'),
+        text: today ? 'Same as yesterday' : 'Same as previous day',
       };
     const up = raw > 0;
-    const key: I18nKey = today
-      ? up
-        ? 'moreThanYesterday'
-        : 'lessThanYesterday'
-      : up
-        ? 'moreThanPrevDay'
-        : 'lessThanPrevDay';
-    return { pct, dir: up ? 'up' : 'down', text: this.i18n.t(key) };
+    const text = `${up ? 'More' : 'Less'} than ${today ? 'yesterday' : 'previous day'}`;
+    return { pct, dir: up ? 'up' : 'down', text };
   }
 
-  // ---------- KPI: occupancy ----------
   protected readonly occupancyKpi = computed(() => {
     const d = this.data();
     if (!d) return null;
@@ -189,7 +170,7 @@ export class Dashboard {
       const latest = valid.at(-1) ?? null;
       const value = live ? live.count : latest ? latest.avg : d.occupancy === null ? null : 0;
       return {
-        title: this.i18n.t('liveOccupancy'),
+        title: 'Live Occupancy',
         value,
         isLive: !!live,
         trend: latest ? this.trend(value, prevAt(latest.utc)) : null,
@@ -203,7 +184,7 @@ export class Dashboard {
     );
     const prevPeak = (d.prevOccupancy ?? []).reduce((m, b) => Math.max(m, b.avg), 0);
     return {
-      title: this.i18n.t('peakOccupancy'),
+      title: 'Peak Occupancy',
       value: peak?.avg ?? (d.occupancy === null ? null : 0),
       isLive: false,
       trend: this.trend(peak?.avg, prevPeak || null),
@@ -222,7 +203,6 @@ export class Dashboard {
   );
   protected readonly dwellCompareLoading = computed(() => this.data()?.prevDwell === undefined);
 
-  // ---------- Charts ----------
   protected readonly labels = computed(() => {
     const d = this.data();
     return d ? d.slots.map((s) => formatInZone(s, d.site.timezone, 'axis')) : [];
@@ -235,7 +215,7 @@ export class Dashboard {
       labels: this.labels(),
       datasets: [
         {
-          label: this.i18n.t('occupancy'),
+          label: 'Occupancy',
           data: slotValues(d.slots, d.occupancy, (b) => Math.round(b.avg * 10) / 10),
           borderColor: TEAL_LINE,
           backgroundColor: verticalGradient('95,168,164', 0.22),
@@ -254,7 +234,6 @@ export class Dashboard {
     (this.data()?.occupancy ?? []).some((b) => b.avg > 0),
   );
 
-  /** Fractional slot index of "now" for the LIVE marker (today only). */
   private readonly liveIndex = computed(() => {
     const d = this.data();
     if (!d?.isToday || !d.slots.length) return null;
@@ -284,8 +263,8 @@ export class Dashboard {
     return {
       labels: this.labels(),
       datasets: [
-        series(this.i18n.t('male'), MALE, '127,178,177', (b) => Math.round(b.male * 10) / 10),
-        series(this.i18n.t('female'), FEMALE, '181,224,223', (b) => Math.round(b.female * 10) / 10),
+        series('Male', MALE, '127,178,177', (b) => Math.round(b.male * 10) / 10),
+        series('Female', FEMALE, '181,224,223', (b) => Math.round(b.female * 10) / 10),
       ],
     };
   });
@@ -303,8 +282,8 @@ export class Dashboard {
   protected readonly splitChart = computed<ChartData<'doughnut'>>(() => {
     const s = this.genderSplit();
     return {
-      // Female first so the darker male arc sits on the left, as in the design.
-      labels: [this.i18n.t('females'), this.i18n.t('males')],
+      // female first so the male arc ends up on the left
+      labels: ['Females', 'Males'],
       datasets: [
         {
           data: s ? [s.female, s.male] : [1],
@@ -318,7 +297,6 @@ export class Dashboard {
     };
   });
 
-  /** True when the selected day has finished loading and recorded no activity at all. */
   protected readonly noActivity = computed(() => {
     const d = this.data();
     if (!d || this.loading() || this.failedKeys().length) return false;
@@ -339,10 +317,10 @@ export class Dashboard {
           boxPadding: 4,
           callbacks: {
             label: (c) =>
-              ` ${c.dataset.label}: ${c.parsed.y == null ? '--' : c.parsed.y.toLocaleString(this.i18n.locale(), { maximumFractionDigits: 1 })}`,
+              ` ${c.dataset.label}: ${c.parsed.y == null ? '--' : c.parsed.y.toLocaleString('en-US', { maximumFractionDigits: 1 })}`,
           },
         },
-        liveMarker: { index: withLive ? this.liveIndex() : null, label: this.i18n.t('live') },
+        liveMarker: { index: withLive ? this.liveIndex() : null, label: 'LIVE' },
       },
       scales: {
         x: {
@@ -351,7 +329,7 @@ export class Dashboard {
           ticks: { maxRotation: 0, autoSkipPadding: 18, padding: 10 },
           title: {
             display: true,
-            text: this.i18n.t('time'),
+            text: 'Time',
             padding: { top: 8 },
             font: { size: 14 },
           },
@@ -362,7 +340,7 @@ export class Dashboard {
           grid: { ...grid, drawTicks: false },
           border: { display: true, color: '#c9ccd0', dash: [4, 4] },
           ticks: { precision: 0, padding: 10 },
-          title: { display: true, text: this.i18n.t('count'), font: { size: 14 } },
+          title: { display: true, text: 'Count', font: { size: 14 } },
         },
       },
     };
@@ -410,7 +388,7 @@ export class Dashboard {
       )
       .subscribe();
 
-    // Keep "today" fresh without hammering the API; live occupancy itself comes from the socket.
+    // live occupancy comes from the socket, this just refreshes the rest of today
     const refreshTimer = setInterval(() => {
       if (this.ctx.isToday() && !this.loading() && document.visibilityState === 'visible')
         this.refresh();
@@ -427,11 +405,7 @@ export class Dashboard {
     this.refreshTick.update((n) => n + 1);
   }
 
-  /**
-   * Loads the day progressively: the selected day's metrics first, then the comparison
-   * windows. Each response is applied as soon as it arrives so cards render independently.
-   * On a plain refresh of the same site/day, current values stay visible until replaced.
-   */
+  // selected day first, then the comparison windows. each card fills in as its own data arrives
   private load(site: Site, date: string): Observable<unknown> {
     const now = Date.now();
     this.now.set(now);

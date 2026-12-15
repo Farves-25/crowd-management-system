@@ -1,0 +1,29 @@
+@import 'tailwindcss';
+
+/* tokens live in styles.scss, this just exposes them to tailwind */
+@theme inline {
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+
+  --color-brand: var(--brand);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-tint: var(--brand-tint);
+  --color-brand-ring: var(--brand-ring);
+  --color-teal-dark: var(--teal-dark);
+  --color-teal-light: var(--teal-light);
+
+  --color-page: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-table-head: var(--table-head);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-field: #c9ccd0;
+
+  --color-ink: var(--text);
+  --color-ink-2: var(--text-2);
+  --color-ink-3: var(--text-3);
+  --color-muted: #5b5f64;
+
+  --color-up: var(--up);
+  --color-down: var(--down);
+}

@@ -1,5 +1,3 @@
-// Shapes below mirror the backend contract (Swagger) plus fields observed in live responses.
-
 export interface LoginResponse {
   token: string;
 }
@@ -19,7 +17,7 @@ export interface Site {
   zones: Zone[];
 }
 
-/** Common body for every analytics POST. Times are UTC epoch millis. */
+// times are UTC epoch ms
 export interface RangeRequest {
   siteId: string;
   fromUtc: number;
@@ -94,7 +92,6 @@ export interface EntryExitResponse {
   records: EntryExitRecord[];
 }
 
-/** Normalised Socket.IO `alert` event. */
 export interface CrowdAlert {
   id: string;
   action: 'entry' | 'exit' | 'unknown';
@@ -108,10 +105,9 @@ export interface CrowdAlert {
   read: boolean;
 }
 
-/** Normalised Socket.IO `live_occupancy` event. */
 export interface LiveOccupancyEvent {
   siteId: string | null;
-  /** Zone or floor key the count applies to; null means the count is for the whole site. */
+  // null = count for the whole site
   scopeId: string | null;
   scopeName: string | null;
   count: number;

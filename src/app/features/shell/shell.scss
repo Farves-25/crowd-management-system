@@ -25,7 +25,6 @@
   }
 }
 
-/* ---------- Sidebar ---------- */
 .sidebar {
   position: sticky;
   top: 0;
@@ -138,7 +137,6 @@ nav {
   display: none;
 }
 
-/* ---------- Top bar ---------- */
 .main {
   display: flex;
   flex-direction: column;
@@ -173,38 +171,80 @@ nav {
   position: relative;
   display: flex;
   align-items: center;
+  width: 280px;
+  max-width: 100%;
+  height: 36px;
+  padding-inline: 38px 36px;
+  border: 1px solid #c9ccd0;
+  border-radius: 4px;
+  background: #fff;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
 
-  select {
-    appearance: none;
-    height: 36px;
-    max-width: 280px;
-    padding-inline: 38px 38px;
-    border: 1px solid #c9ccd0;
-    border-radius: 4px;
-    background: #fff;
-    font-size: 16px;
-    color: var(--text);
-    cursor: pointer;
-    text-overflow: ellipsis;
+  &:hover {
+    border-color: var(--brand);
+  }
 
-    &:focus {
-      outline: none;
-      border-color: var(--brand);
-      box-shadow: 0 0 0 3px var(--brand-ring);
+  &.open,
+  &:focus-within {
+    border-color: var(--brand);
+    box-shadow: 0 0 0 3px var(--brand-ring);
+  }
+
+  mat-select {
+    position: static;
+    --mat-select-trigger-text-size: 16px;
+    --mat-select-trigger-text-font: 'IBM Plex Sans', sans-serif;
+    --mat-select-enabled-trigger-text-color: var(--text);
+    --mat-select-placeholder-text-color: var(--text-3);
+  }
+
+  // whole box is clickable, and we use our own chevron
+  ::ng-deep .mat-mdc-select-trigger {
+    position: static;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
     }
   }
 
-  app-icon {
+  ::ng-deep .mat-mdc-select-arrow-wrapper {
+    display: none;
+  }
+
+  > app-icon {
     position: absolute;
     pointer-events: none;
   }
 
   .site-pin {
     inset-inline-start: 11px;
+    color: var(--text);
   }
 
   .site-chev {
     inset-inline-end: 10px;
+    color: var(--text-2);
+    transition: transform 0.2s;
+  }
+
+  &.open .site-chev {
+    transform: rotate(180deg);
+  }
+}
+
+.opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  unicode-bidi: normal; // keep the icon on the start side in RTL; only the name is isolated
+
+  app-icon {
+    color: var(--brand);
   }
 }
 
@@ -269,7 +309,6 @@ nav {
   cursor: default;
 }
 
-/* ---------- Content ---------- */
 .notices {
   display: flex;
   flex-direction: column;
@@ -281,7 +320,7 @@ nav {
   padding: 24px 24px 32px;
 }
 
-/* ---------- Alerts drawer ---------- */
+// alerts drawer
 .drawer-scrim {
   position: fixed;
   inset: 0;
@@ -409,7 +448,6 @@ nav {
   }
 }
 
-/* ---------- Responsive ---------- */
 @media (max-width: 1080px) {
   .layout,
   .layout.collapsed {
@@ -481,11 +519,6 @@ nav {
   .site {
     order: 3;
     width: 100%;
-
-    select {
-      width: 100%;
-      max-width: none;
-    }
   }
 
   .right {

@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
-/** Brand mark + wordmark, drawn in SVG so it stays crisp at any size. */
 @Component({
   selector: 'app-logo',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -49,6 +48,6 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   `,
 })
 export class Logo {
-  /** Colour of the signal arcs inside the mark (matches the surface behind it). */
+  // should match whatever is behind the logo
   readonly ink = input('#1f3b3b');
 }
