@@ -1,0 +1,5 @@
+{
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist/crowd-management/browser",
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+}

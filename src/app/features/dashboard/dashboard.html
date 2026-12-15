@@ -1,0 +1,236 @@
+<div class="page-head">
+  <div>
+    <h2>{{ ctx.site()?.name ?? 'Overview' }}</h2>
+    <p class="muted">
+      @if (ctx.site(); as s) {
+        {{ s.city }}, {{ s.country }} · {{ s.timezone }} ·
+      }
+      {{ ctx.isToday() ? 'Today' : ctx.date() }}
+      @if (data() && !loading()) {
+        · Updated {{ lastUpdated() }}
+      }
+    </p>
+  </div>
+  <button class="btn sm" type="button" (click)="refresh()" [disabled]="loading()" aria-label="Refresh data">
+    <app-icon name="refresh" [size]="15" [class.spinning]="loading()" /> Refresh
+  </button>
+</div>
+
+@if (failed().length) {
+  <div class="error-banner" role="alert">
+    <app-icon name="alert" [size]="16" />
+    Couldn't load {{ failed().join(', ') }}.
+    <button class="btn sm" type="button" (click)="refresh()">Retry</button>
+  </div>
+}
+
+@if (slow()) {
+  <div class="info-banner" role="status">
+    <span class="spinner"></span>
+    <span>The analytics service is taking longer than usual. Results will appear as soon as they are ready.</span>
+  </div>
+}
+
+@if (noActivity()) {
+  <div class="info-banner" role="status">
+    <app-icon name="calendar" [size]="16" />
+    <span>
+      No crowd activity has been recorded for {{ ctx.isToday() ? 'today' : 'this day' }} yet. Pick an earlier date from
+      the date selector to explore historical data.
+    </span>
+  </div>
+}
+
+<!-- KPI cards -->
+<section class="kpis" aria-label="Key metrics">
+  <!-- Occupancy -->
+  <article class="card kpi">
+    <div class="kpi-head">
+      <span class="kpi-icon teal"><app-icon name="users" [size]="18" /></span>
+      <h3>{{ occupancyKpi()?.title ?? (ctx.isToday() ? 'Live Occupancy' : 'Peak Occupancy') }}</h3>
+      @if (occupancyKpi()?.source === 'live') {
+        <span class="badge brand"><span class="dot"></span>Live</span>
+      }
+    </div>
+    @if (occupancyLoading()) {
+      <span class="skeleton" style="height: 36px; width: 60%"></span>
+      <span class="skeleton" style="height: 14px; width: 80%"></span>
+    } @else {
+      <div class="kpi-value tnum">
+        {{ occupancyKpi()?.value == null ? '—' : (occupancyKpi()!.value! | number: '1.0-0') }}
+      </div>
+      <div class="kpi-foot">
+        <ng-container
+          *ngTemplateOutlet="
+            deltaTpl;
+            context: {
+              $implicit: occupancyKpi()?.delta,
+              label: occupancyKpi()?.compareLabel,
+              pending: occupancyKpi()?.compareLoading,
+            }
+          "
+        />
+      </div>
+      <p class="kpi-note">{{ occupancyKpi()?.note }}</p>
+    }
+  </article>
+
+  <!-- Footfall -->
+  <article class="card kpi">
+    <div class="kpi-head">
+      <span class="kpi-icon blue"><app-icon name="footprints" [size]="18" /></span>
+      <h3>{{ ctx.isToday() ? "Today's Footfall" : 'Footfall' }}</h3>
+    </div>
+    @if (footfallLoading()) {
+      <span class="skeleton" style="height: 36px; width: 60%"></span>
+      <span class="skeleton" style="height: 14px; width: 80%"></span>
+    } @else {
+      <div class="kpi-value tnum">{{ data()?.footfall == null ? '—' : (data()!.footfall! | number) }}</div>
+      <div class="kpi-foot">
+        <ng-container
+          *ngTemplateOutlet="
+            deltaTpl;
+            context: { $implicit: footfallDelta(), label: compareLabel(), pending: footfallCompareLoading() }
+          "
+        />
+      </div>
+      <p class="kpi-note">Total entries since local midnight</p>
+    }
+  </article>
+
+  <!-- Dwell -->
+  <article class="card kpi">
+    <div class="kpi-head">
+      <span class="kpi-icon amber"><app-icon name="clock" [size]="18" /></span>
+      <h3>Avg Dwell Time</h3>
+    </div>
+    @if (dwellLoading()) {
+      <span class="skeleton" style="height: 36px; width: 60%"></span>
+      <span class="skeleton" style="height: 14px; width: 80%"></span>
+    } @else {
+      <div class="kpi-value tnum">{{ data()?.dwell ? formatMinutes(data()!.dwell) : '—' }}</div>
+      <div class="kpi-foot">
+        <ng-container
+          *ngTemplateOutlet="
+            deltaTpl;
+            context: { $implicit: dwellDelta(), label: compareLabel(), pending: dwellCompareLoading() }
+          "
+        />
+      </div>
+      <p class="kpi-note">Average time spent per completed visit</p>
+    }
+  </article>
+</section>
+
+<!-- Occupancy timeline -->
+<section class="card chart-card" aria-labelledby="occ-title">
+  <div class="card-head">
+    <div>
+      <h2 id="occ-title">Overall Occupancy</h2>
+      <span class="sub">Average people present per hour, compared with the previous day</span>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="chart-box">
+      @if (!occupancyLoading()) {
+        <app-chart type="line" [data]="occupancyChart()" [options]="lineOptions" label="Hourly occupancy line chart" />
+        @if (!occupancyHasData() && !loading()) {
+          <div class="chart-empty">
+            <strong>No occupancy data</strong><span>Nothing recorded for this period.</span>
+          </div>
+        }
+      } @else {
+        <span class="skeleton fill"></span>
+      }
+    </div>
+  </div>
+</section>
+
+<!-- Demographics -->
+<section class="demo-grid">
+  <article class="card chart-card" aria-labelledby="split-title">
+    <div class="card-head">
+      <div>
+        <h2 id="split-title">Demographics</h2>
+        <span class="sub">Gender split of visitors present</span>
+      </div>
+    </div>
+    <div class="card-body split">
+      <div class="donut">
+        @if (!demographicsLoading()) {
+          <app-chart
+            type="doughnut"
+            [data]="splitChart()"
+            [options]="doughnutOptions"
+            label="Gender split doughnut chart"
+          />
+          <div class="donut-center">
+            @if (genderSplit(); as s) {
+              <strong>{{ s.male >= s.female ? (s.male | number: '1.0-0') : (s.female | number: '1.0-0') }}%</strong>
+              <span>{{ s.male >= s.female ? 'Male' : 'Female' }}</span>
+            } @else {
+              <span>No data</span>
+            }
+          </div>
+        } @else {
+          <span class="skeleton fill round"></span>
+        }
+      </div>
+      <ul class="legend">
+        <li>
+          <span class="swatch male"></span> Male
+          <strong class="tnum">{{ genderSplit() ? (genderSplit()!.male | number: '1.1-1') + '%' : '—' }}</strong>
+        </li>
+        <li>
+          <span class="swatch female"></span> Female
+          <strong class="tnum">{{ genderSplit() ? (genderSplit()!.female | number: '1.1-1') + '%' : '—' }}</strong>
+        </li>
+      </ul>
+    </div>
+  </article>
+
+  <article class="card chart-card" aria-labelledby="demo-title">
+    <div class="card-head">
+      <div>
+        <h2 id="demo-title">Demographics Analysis</h2>
+        <span class="sub">Male vs female present per hour</span>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="chart-box">
+        @if (!demographicsLoading()) {
+          <app-chart
+            type="line"
+            [data]="demographicsChart()"
+            [options]="lineOptions"
+            label="Male versus female line chart"
+          />
+          @if (!genderSplit()) {
+            <div class="chart-empty">
+              <strong>No demographics data</strong><span>Nothing recorded for this period.</span>
+            </div>
+          }
+        } @else {
+          <span class="skeleton fill"></span>
+        }
+      </div>
+    </div>
+  </article>
+</section>
+
+<ng-template #deltaTpl let-d let-label="label" let-pending="pending">
+  @if (pending) {
+    <span class="skeleton" style="height: 22px; width: 54px"></span>
+    <span class="delta-label">Comparing…</span>
+  } @else if (d) {
+    <span class="delta" [attr.data-dir]="d.dir">
+      @if (d.dir !== 'flat') {
+        <app-icon [name]="d.dir === 'up' ? 'arrowUp' : 'arrowDown'" [size]="13" />
+      }
+      {{ d.pct | number: '1.0-1' }}%
+    </span>
+    <span class="delta-label">{{ label }}</span>
+  } @else {
+    <span class="delta-label">No comparison data</span>
+  }
+</ng-template>

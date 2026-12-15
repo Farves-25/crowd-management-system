@@ -1,0 +1,183 @@
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>Overall Crowd Entries</h2>
+      <span class="sub">
+        {{ ctx.site()?.name ?? '—' }} · {{ ctx.isToday() ? 'Today' : ctx.date() }} · times in {{ ctx.timezone() }}
+      </span>
+    </div>
+    <div class="head-actions">
+      <span class="total tnum">
+        @if (result()) {
+          {{ total() | number }} {{ total() === 1 ? 'record' : 'records' }}
+        }
+      </span>
+      <button class="btn sm" type="button" (click)="reload()" [disabled]="loading()" aria-label="Refresh entries">
+        <app-icon name="refresh" [size]="15" />
+      </button>
+    </div>
+  </div>
+
+  <div class="card-body">
+    @if (error()) {
+      <div class="error-banner" role="alert">
+        <app-icon name="alert" [size]="16" /> {{ error() }}
+        <button class="btn sm" type="button" (click)="reload()">Retry</button>
+      </div>
+    }
+
+    <div class="table-wrap" [class.dim]="loading() && result()" [attr.aria-busy]="loading()">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col">Sex</th>
+            <th scope="col">Zone</th>
+            <th scope="col">Entry</th>
+            <th scope="col">Exit</th>
+            <th scope="col" class="num">Dwell Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (loading() && !result()) {
+            @for (_ of skeletonRows; track $index) {
+              <tr>
+                <td><span class="skeleton" style="height: 14px; width: 140px"></span></td>
+                <td><span class="skeleton" style="height: 14px; width: 50px"></span></td>
+                <td><span class="skeleton" style="height: 14px; width: 120px"></span></td>
+                <td><span class="skeleton" style="height: 14px; width: 70px"></span></td>
+                <td><span class="skeleton" style="height: 14px; width: 70px"></span></td>
+                <td><span class="skeleton" style="height: 14px; width: 60px; margin-left: auto"></span></td>
+              </tr>
+            }
+          } @else {
+            @for (r of records(); track trackRecord(r)) {
+              <tr>
+                <td>
+                  <div class="person">
+                    <span class="avatar" [attr.data-gender]="gender(r)">{{ initials(r.personName) }}</span>
+                    <span class="name">{{ r.personName || 'Unknown visitor' }}</span>
+                  </div>
+                </td>
+                <td>
+                  @if (gender(r); as g) {
+                    <span class="gender" [attr.data-gender]="g">{{ g === 'male' ? 'Male' : 'Female' }}</span>
+                  } @else {
+                    <span class="muted">—</span>
+                  }
+                </td>
+                <td>
+                  <div class="zone">
+                    <span class="zone-name">{{ r.zoneName || '—' }}</span>
+                    @if (r.severity) {
+                      <span class="badge" [class]="r.severity"><span class="dot"></span>{{ r.severity }}</span>
+                    }
+                  </div>
+                </td>
+                <td class="tnum" [title]="date(r.entryUtc)">{{ time(r.entryUtc) }}</td>
+                <td class="tnum">
+                  @if (r.exitUtc != null) {
+                    <span [title]="date(r.exitUtc)">{{ time(r.exitUtc) }}</span>
+                  } @else {
+                    <span class="badge inside"><span class="dot"></span>Inside</span>
+                  }
+                </td>
+                <td class="num tnum">
+                  @if (r.dwellMinutes != null) {
+                    {{ formatMinutes(r.dwellMinutes) }}
+                  } @else {
+                    <span class="muted">—</span>
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="6">
+                  <div class="empty">
+                    <app-icon name="users" [size]="26" />
+                    <strong>No entries found</strong>
+                    <span>No visitors were recorded for this site on the selected day.</span>
+                  </div>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <nav class="pager" aria-label="Pagination">
+      <div class="pager-info">
+        <span class="tnum">
+          @if (total()) {
+            Showing {{ rangeStart() | number }}–{{ rangeEnd() | number }} of {{ total() | number }}
+          }
+        </span>
+        <label class="size">
+          Rows
+          <select class="control" [value]="pageSize()" (change)="onPageSize($event)" aria-label="Rows per page">
+            @for (s of pageSizes; track s) {
+              <option [value]="s" [selected]="s === pageSize()">{{ s }}</option>
+            }
+          </select>
+        </label>
+      </div>
+
+      <div class="pages">
+        <button
+          class="btn sm icon"
+          type="button"
+          (click)="goTo(1)"
+          [disabled]="page() <= 1 || loading()"
+          aria-label="First page"
+        >
+          <app-icon name="chevronsLeft" [size]="15" />
+        </button>
+        <button
+          class="btn sm icon"
+          type="button"
+          (click)="goTo(page() - 1)"
+          [disabled]="page() <= 1 || loading()"
+          aria-label="Previous page"
+        >
+          <app-icon name="chevronLeft" [size]="15" />
+        </button>
+        @for (p of pageList(); track $index) {
+          @if (p === '…') {
+            <span class="gap" aria-hidden="true">…</span>
+          } @else {
+            <button
+              class="btn sm page-btn tnum"
+              type="button"
+              [class.current]="p === page()"
+              [attr.aria-current]="p === page() ? 'page' : null"
+              [attr.aria-label]="'Page ' + p"
+              [disabled]="loading()"
+              (click)="goTo(p)"
+            >
+              {{ p | number }}
+            </button>
+          }
+        }
+        <button
+          class="btn sm icon"
+          type="button"
+          (click)="goTo(page() + 1)"
+          [disabled]="page() >= totalPages() || loading()"
+          aria-label="Next page"
+        >
+          <app-icon name="chevronRight" [size]="15" />
+        </button>
+        <button
+          class="btn sm icon"
+          type="button"
+          (click)="goTo(totalPages())"
+          [disabled]="page() >= totalPages() || loading()"
+          aria-label="Last page"
+        >
+          <app-icon name="chevronsRight" [size]="15" />
+        </button>
+      </div>
+    </nav>
+  </div>
+</section>

@@ -1,0 +1,179 @@
+<div class="layout" [class.nav-open]="navOpen()">
+  <aside class="sidebar" aria-label="Primary">
+    <div class="logo">
+      <span class="logo-mark"><app-icon name="users" [size]="18" /></span>
+      <span class="logo-text">Crowd Management</span>
+    </div>
+
+    <nav>
+      <a routerLink="/dashboard" routerLinkActive="active" ariaCurrentWhenActive="page">
+        <app-icon name="dashboard" />
+        <span>Overview</span>
+      </a>
+      <a routerLink="/entries" routerLinkActive="active" ariaCurrentWhenActive="page">
+        <app-icon name="users" />
+        <span>Crowd Entries</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="user">
+        <span class="avatar">{{ initials() }}</span>
+        <div class="user-meta">
+          <strong>{{ auth.user()?.name }}</strong>
+          <span>{{ auth.user()?.email }}</span>
+        </div>
+      </div>
+      <button class="btn ghost logout" type="button" (click)="logout()">
+        <app-icon name="logout" [size]="16" /> Sign out
+      </button>
+    </div>
+  </aside>
+
+  <button class="scrim" type="button" aria-label="Close menu" tabindex="-1" (click)="navOpen.set(false)"></button>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="btn ghost icon menu-btn" type="button" aria-label="Open menu" (click)="navOpen.set(true)">
+        <app-icon name="menu" />
+      </button>
+
+      <h1 class="title">{{ pageTitle() }}</h1>
+
+      <div class="controls">
+        <label class="site-select">
+          <span class="sr-only">Site</span>
+          <app-icon name="mapPin" [size]="16" class="lead" />
+          <select
+            class="control"
+            [value]="ctx.site()?.siteId ?? ''"
+            (change)="onSiteChange($event)"
+            [disabled]="!ctx.sites().length"
+          >
+            @if (!ctx.sites().length) {
+              <option value="">{{ ctx.sitesLoading() ? 'Loading sites…' : 'No sites' }}</option>
+            }
+            @for (s of ctx.sites(); track s.siteId) {
+              <option [value]="s.siteId" [selected]="s.siteId === ctx.site()?.siteId">{{ s.name }}</option>
+            }
+          </select>
+        </label>
+
+        <label class="date-select">
+          <span class="sr-only">Date</span>
+          <input class="control" type="date" [value]="ctx.date()" [max]="ctx.today()" (change)="onDateChange($event)" />
+        </label>
+        @if (!ctx.isToday()) {
+          <button class="btn sm today-btn" type="button" (click)="ctx.selectDate(null)">Today</button>
+        }
+
+        <span class="conn" [attr.data-state]="socket.state()" [attr.title]="'Live updates: ' + socket.state()">
+          <span class="dot"></span>
+          <span class="conn-label">{{
+            socket.state() === 'connected' ? 'Live' : socket.state() === 'connecting' ? 'Connecting' : 'Offline'
+          }}</span>
+        </span>
+
+        <div class="alerts-wrap">
+          <button
+            class="btn icon bell"
+            type="button"
+            (click)="toggleAlerts()"
+            [attr.aria-expanded]="alertsOpen()"
+            aria-controls="alerts-panel"
+            [attr.aria-label]="'Alerts, ' + socket.unreadCount() + ' unread'"
+          >
+            <app-icon name="bell" />
+            @if (socket.unreadCount() > 0) {
+              <span class="count">{{ socket.unreadCount() > 99 ? '99+' : socket.unreadCount() }}</span>
+            }
+          </button>
+
+          @if (alertsOpen()) {
+            <section id="alerts-panel" class="alerts card" aria-label="Live alerts">
+              <header>
+                <h2>Live alerts</h2>
+                <div class="seg" role="group" aria-label="Alert scope">
+                  <button type="button" [class.on]="alertScope() === 'site'" (click)="alertScope.set('site')">
+                    This site
+                  </button>
+                  <button type="button" [class.on]="alertScope() === 'all'" (click)="alertScope.set('all')">
+                    All sites
+                  </button>
+                </div>
+              </header>
+
+              <ul class="alert-list" aria-live="polite">
+                @for (a of visibleAlerts(); track a.id) {
+                  <li [class.unread]="!a.read">
+                    <span class="act" [attr.data-action]="a.action">
+                      <app-icon
+                        [name]="a.action === 'exit' ? 'logout' : a.action === 'entry' ? 'login' : 'activity'"
+                        [size]="15"
+                      />
+                    </span>
+                    <div class="alert-body">
+                      <div class="alert-top">
+                        <strong>{{ alertTitle(a) }}</strong>
+                        @if (a.severity !== 'unknown') {
+                          <span class="badge" [class]="a.severity"><span class="dot"></span>{{ a.severity }}</span>
+                        }
+                      </div>
+                      <span class="alert-meta">
+                        {{ a.zoneName ?? 'Unknown zone' }}
+                        @if (alertSite(a); as site) {
+                          · {{ site }}
+                        }
+                      </span>
+                    </div>
+                    <time class="tnum">{{ alertTime(a) }}</time>
+                  </li>
+                } @empty {
+                  <li class="empty">
+                    <app-icon name="bell" [size]="22" />
+                    <strong>No alerts yet</strong>
+                    <span>Entry and exit alerts appear here in real time.</span>
+                  </li>
+                }
+              </ul>
+
+              @if (socket.alerts().length) {
+                <footer>
+                  <button class="btn sm ghost" type="button" (click)="socket.clearAlerts()">Clear all</button>
+                </footer>
+              }
+            </section>
+          }
+        </div>
+      </div>
+    </header>
+
+    @if (ctx.sitesError()) {
+      <div class="page-pad">
+        <div class="error-banner" role="alert">
+          <app-icon name="alert" [size]="16" /> {{ ctx.sitesError() }}
+          <button class="btn sm" type="button" (click)="ctx.loadSites()">Retry</button>
+        </div>
+      </div>
+    }
+
+    <main class="content">
+      <router-outlet />
+    </main>
+  </div>
+</div>
+
+<div class="toasts" aria-live="assertive">
+  @for (t of toasts(); track t.alert.id) {
+    <div class="toast card" role="alert">
+      <span class="act" [attr.data-action]="t.alert.action"><app-icon name="alert" [size]="16" /></span>
+      <div>
+        <strong>High-severity {{ t.alert.action === 'unknown' ? 'activity' : t.alert.action }}</strong>
+        <span>{{ t.alert.zoneName ?? 'Unknown zone' }} · {{ alertTime(t.alert) }}</span>
+      </div>
+      <button class="btn ghost icon sm" type="button" aria-label="Dismiss" (click)="dismissToast(t.alert.id)">
+        <app-icon name="x" [size]="15" />
+      </button>
+    </div>
+  }
+</div>
