@@ -5,7 +5,7 @@ export const routes: Routes = [
   {
     path: 'login',
     canActivate: [guestGuard],
-    title: 'Sign in · Crowd Management System',
+    title: 'Sign in | Crowd Management System',
     loadComponent: () => import('./features/login/login').then((m) => m.Login),
   },
   {
@@ -15,12 +15,12 @@ export const routes: Routes = [
     children: [
       {
         path: 'dashboard',
-        title: 'Overview · Crowd Management System',
+        title: 'Overview | Crowd Management System',
         loadComponent: () => import('./features/dashboard/dashboard').then((m) => m.Dashboard),
       },
       {
         path: 'entries',
-        title: 'Crowd Entries · Crowd Management System',
+        title: 'Crowd Entries | Crowd Management System',
         loadComponent: () => import('./features/entries/entries').then((m) => m.Entries),
       },
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },

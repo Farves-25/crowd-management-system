@@ -70,7 +70,7 @@
           [value]="ctx.site()?.siteId"
           (valueChange)="ctx.selectSite($event)"
           [disabled]="!ctx.sites().length"
-          [placeholder]="ctx.sitesLoading() ? 'Loading sites…' : 'Select site'"
+          [placeholder]="ctx.sitesLoading() ? 'Loading sites...' : 'Select site'"
           disableOptionCentering
         >
           <mat-select-trigger>{{ ctx.site()?.name }}</mat-select-trigger>
@@ -125,7 +125,7 @@
           }
         </button>
 
-        <span class="avatar" [attr.title]="auth.user()?.name + ' · ' + auth.user()?.email">{{
+        <span class="avatar" [attr.title]="auth.user()?.name + ' - ' + auth.user()?.email">{{
           initials()
         }}</span>
       </div>
@@ -141,7 +141,7 @@
         }
         @if (offline()) {
           <div class="banner" role="status">
-            <span class="spinner"></span> Live updates are disconnected. Reconnecting…
+            <span class="spinner"></span> Live updates are disconnected. Reconnecting...
           </div>
         }
       </div>

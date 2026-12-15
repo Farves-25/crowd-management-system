@@ -51,7 +51,7 @@ export class Entries {
   protected readonly total = computed(() => this.result()?.totalRecords ?? 0);
   protected readonly totalPages = computed(() => Math.max(this.result()?.totalPages ?? 1, 1));
 
-  // 1 2 3 … 740  /  1 … 9 10 11 … 740
+  // 1 2 3 ... 740  /  1 ... 9 10 11 ... 740
   protected readonly pageItems = computed<PageItem[]>(() => {
     const total = this.totalPages();
     const cur = this.page();

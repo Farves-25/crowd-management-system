@@ -203,20 +203,28 @@ export class Dashboard {
   );
   protected readonly dwellCompareLoading = computed(() => this.data()?.prevDwell === undefined);
 
+  // Narrow slices of data(), so a chart only redraws (and re-animates) when its own data changes,
+  // not every time one of the other API responses lands.
+  private readonly slots = computed(() => this.data()?.slots ?? []);
+  private readonly chartTz = computed(() => this.data()?.site.timezone ?? null);
+  private readonly dayIsToday = computed(() => this.data()?.isToday ?? false);
+  private readonly occupancyBuckets = computed(() => this.data()?.occupancy);
+  private readonly demographicsBuckets = computed(() => this.data()?.demographics);
+
   protected readonly labels = computed(() => {
-    const d = this.data();
-    return d ? d.slots.map((s) => formatInZone(s, d.site.timezone, 'axis')) : [];
+    const tz = this.chartTz();
+    return tz ? this.slots().map((s) => formatInZone(s, tz, 'axis')) : [];
   });
 
   protected readonly occupancyChart = computed<ChartData<'line'>>(() => {
-    const d = this.data();
-    if (!d) return { labels: [], datasets: [] };
+    const slots = this.slots();
+    const occupancy = this.occupancyBuckets();
     return {
       labels: this.labels(),
       datasets: [
         {
           label: 'Occupancy',
-          data: slotValues(d.slots, d.occupancy, (b) => Math.round(b.avg * 10) / 10),
+          data: slotValues(slots, occupancy, (b) => Math.round(b.avg * 10) / 10),
           borderColor: TEAL_LINE,
           backgroundColor: verticalGradient('95,168,164', 0.22),
           fill: 'origin',
@@ -235,14 +243,14 @@ export class Dashboard {
   );
 
   private readonly liveIndex = computed(() => {
-    const d = this.data();
-    if (!d?.isToday || !d.slots.length) return null;
-    return (this.now() - d.slots[0]) / HOUR;
+    const slots = this.slots();
+    if (!this.dayIsToday() || !slots.length) return null;
+    return (this.now() - slots[0]) / HOUR;
   });
 
   protected readonly demographicsChart = computed<ChartData<'line'>>(() => {
-    const d = this.data();
-    if (!d) return { labels: [], datasets: [] };
+    const slots = this.slots();
+    const demographics = this.demographicsBuckets();
     const series = (
       label: string,
       color: string,
@@ -250,7 +258,7 @@ export class Dashboard {
       pick: (b: DemographicsBucket) => number,
     ) => ({
       label,
-      data: slotValues(d.slots, d.demographics, pick),
+      data: slotValues(slots, demographics, pick),
       borderColor: color,
       backgroundColor: verticalGradient(rgb, 0.18),
       fill: 'origin' as const,
@@ -269,15 +277,18 @@ export class Dashboard {
     };
   });
 
-  protected readonly genderSplit = computed(() => {
-    const buckets = this.data()?.demographics ?? [];
-    const male = buckets.reduce((s, b) => s + (b.male || 0), 0);
-    const female = buckets.reduce((s, b) => s + (b.female || 0), 0);
-    const total = male + female;
-    if (!total) return null;
-    const malePct = Math.round((male / total) * 100);
-    return { male: malePct, female: 100 - malePct };
-  });
+  protected readonly genderSplit = computed(
+    () => {
+      const buckets = this.demographicsBuckets() ?? [];
+      const male = buckets.reduce((s, b) => s + (b.male || 0), 0);
+      const female = buckets.reduce((s, b) => s + (b.female || 0), 0);
+      const total = male + female;
+      if (!total) return null;
+      const malePct = Math.round((male / total) * 100);
+      return { male: malePct, female: 100 - malePct };
+    },
+    { equal: (a, b) => a?.male === b?.male && a?.female === b?.female },
+  );
 
   protected readonly splitChart = computed<ChartData<'doughnut'>>(() => {
     const s = this.genderSplit();
@@ -358,7 +369,7 @@ export class Dashboard {
       tooltip: {
         enabled: !!this.genderSplit(),
         backgroundColor: '#1f3b3b',
-        callbacks: { label: (c) => ` ${c.label}: ${c.parsed}%` },
+        callbacks: { title: () => '', label: (c) => ` ${c.label}: ${c.parsed}%` },
       },
     },
   }));

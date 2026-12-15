@@ -92,6 +92,20 @@ export class Shell implements OnInit, OnDestroy {
       else offlineTimer = setTimeout(() => this.offline.set(true), OFFLINE_GRACE_MS);
     });
     inject(DestroyRef).onDestroy(() => clearTimeout(offlineTimer));
+
+    // lock page scroll while the alerts drawer is open, so only its list scrolls;
+    // pad by the scrollbar width so the page behind the scrim doesn't shift
+    effect((onCleanup) => {
+      if (!this.alertsOpen()) return;
+      const root = document.documentElement;
+      const gap = window.innerWidth - root.clientWidth;
+      root.style.overflow = 'hidden';
+      if (gap > 0) document.body.style.paddingInlineEnd = `${gap}px`;
+      onCleanup(() => {
+        root.style.overflow = '';
+        document.body.style.paddingInlineEnd = '';
+      });
+    });
   }
 
   ngOnInit(): void {
@@ -144,9 +158,9 @@ export class Shell implements OnInit, OnDestroy {
 
   protected alertTitle(a: CrowdAlert): string {
     const who = a.personName ?? 'Visitor';
-    if (a.action === 'entry') return `${who} ${'Entered'}`;
-    if (a.action === 'exit') return `${who} ${'Exited'}`;
-    return `${who} · ${'Activity'}`;
+    if (a.action === 'entry') return `${who} Entered`;
+    if (a.action === 'exit') return `${who} Exited`;
+    return `${who} - Activity`;
   }
 
   protected severityLabel(a: CrowdAlert): string {

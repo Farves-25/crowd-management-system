@@ -12,7 +12,7 @@ Built with **Angular 22** (standalone components, signals, zoneless change detec
 | --- | --- |
 | **Login** | Email + password (masked, with show/hide toggle), outlined floating-label fields, client-side validation, inline server errors, redirect to the dashboard on success. |
 | **Overview** | Live Occupancy, Today's Footfall and Avg Dwell Time cards with trend vs the same time yesterday; hourly Overall Occupancy chart with a red **LIVE** marker at the current time; gender split doughnut; male vs female timeline. |
-| **Crowd Entries** | Paginated visitor table: name, sex, entry, exit and dwell time (`--` while the visitor is still inside). Prev/next, page numbers, and the `…` button opens a jump-to-page input. |
+| **Crowd Entries** | Paginated visitor table: name, sex, entry, exit and dwell time (`--` while the visitor is still inside). Prev/next, page numbers, and the `...` button opens a jump-to-page input. |
 | **Real-time** | Socket.IO `live_occupancy` events drive the Live Occupancy card. `alert` events (entry/exit, zone, severity) light the bell's red dot and appear in the Alerts drawer, newest first, for the selected site. |
 
 Also:
@@ -32,7 +32,7 @@ Also:
 
 - All app routes are protected by an auth guard. Signed-in users are kept away from `/login`.
 - The JWT is stored in `sessionStorage` (scoped to the tab) and is **never logged**.
-- An HTTP interceptor attaches `Authorization: Bearer …` only to backend requests.
+- An HTTP interceptor attaches `Authorization: Bearer ...` only to backend requests.
 - The session ends automatically at the token's `exp` time. Any `401` also signs the user out and
   returns them to the login page with a notice. Signing out clears the API cache, alerts and socket.
 
@@ -90,15 +90,15 @@ All analytics requests send `fromUtc`/`toUtc` as UTC epoch milliseconds.
 ## Notes and assumptions
 
 - **Comparisons**: for today, metrics are compared against the *same elapsed window* yesterday
-  (for example 00:00–14:30 today vs 00:00–14:30 yesterday), so the numbers compare like with like.
+  (for example 00:00-14:30 today vs 00:00-14:30 yesterday), so the numbers compare like with like.
   For past days, the full day is compared with the full previous day.
 - **Live Occupancy**: uses the latest `live_occupancy` socket value for the site, summing per-zone counts
   when events are per zone. Until the first event arrives, it falls back to the latest hourly average from
   the occupancy API. For a past day the card shows the **peak** hourly occupancy instead.
 - **Socket payloads** are described only in prose, so the client accepts common field names
-  (`action`/`type`, `zoneName`/`zone`, `occupancy`/`count`, …) and both object and JSON-string payloads.
+  (`action`/`type`, `zoneName`/`zone`, `occupancy`/`count`, ...) and both object and JSON-string payloads.
 - **Staging data**: the staging simulator is not running at the moment, so *today* shows zeros. Recorded
-  history covers **14 – 30 Oct 2026**. Pick one of those dates to see the dashboard with real data.
+  history covers **14 - 30 Oct 2026**. Pick one of those dates to see the dashboard with real data.
 - The staging analytics endpoints take a few seconds per request, which is why the dashboard loads
   progressively and caches past windows.
 

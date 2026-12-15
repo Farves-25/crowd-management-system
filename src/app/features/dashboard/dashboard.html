@@ -137,6 +137,7 @@
           <div class="relative size-[180px]">
             @if (!demographicsLoading()) {
               <app-chart
+                class="z-10"
                 type="doughnut"
                 [data]="splitChart()"
                 [options]="doughnutOptions()"
@@ -231,7 +232,7 @@
   <div class="mt-auto flex flex-col items-start gap-0.5 text-[15px] font-light text-ink-2">
     @if (pending) {
       <span class="skeleton h-3.5 w-[18px]"></span>
-      <span class="text-ink-3">Comparing…</span>
+      <span class="text-ink-3">Comparing...</span>
     } @else if (t) {
       @if (t.dir !== 'flat') {
         <app-icon

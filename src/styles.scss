@@ -255,7 +255,7 @@
   transform: scaleX(-1);
 }
 
-// text is still English in RTL, so keep each run LTR ("12:10 AM", "Sr.", "3% More than…")
+// text is still English in RTL, so keep each run LTR ("12:10 AM", "Sr.", "3% More than...")
 [dir='rtl'] :is(span, strong, b, em, small, a, label, bdi, time) {
   unicode-bidi: plaintext;
 }
