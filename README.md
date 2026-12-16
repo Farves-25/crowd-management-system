@@ -34,7 +34,7 @@ src/app/
 - **Live Occupancy**: comes from the `live_occupancy` socket event. Until the first event
   arrives it shows the latest hourly average. Past days show the peak instead.
 - **Loading**: the analytics API can be slow, so each card loads on its own and past days are cached.
-- **Auth**: the JWT is kept in `sessionStorage`. A 401 or an expired token signs the user out.
+- **Auth**: the JWT is kept in `localStorage`. A 401 or an expired token signs the user out.
 - **En / ع** switches the layout to right-to-left; the text stays in English.
 
 ## Deployment

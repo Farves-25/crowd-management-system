@@ -35,13 +35,13 @@ function loginError(err: HttpErrorResponse): string {
   return 'Sign-in failed. Please try again.';
 }
 
-// token goes in sessionStorage: per tab, gone when the tab closes
+// token goes in localStorage so the login is shared between tabs and survives a browser restart
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
 
-  readonly user = signal(readSession(sessionStorage.getItem(STORAGE_KEY)));
+  readonly user = signal(readSession(localStorage.getItem(STORAGE_KEY)));
 
   constructor() {
     effect((onCleanup) => {
@@ -64,7 +64,7 @@ export class AuthService {
         map(({ token }) => {
           const session = readSession(token);
           if (!session) throw new Error('Invalid token');
-          sessionStorage.setItem(STORAGE_KEY, token);
+          localStorage.setItem(STORAGE_KEY, token);
           this.user.set(session);
         }),
         catchError((err) => throwError(() => new Error(loginError(err)))),
@@ -72,7 +72,7 @@ export class AuthService {
   }
 
   logout(reason?: 'expired' | 'unauthorized'): void {
-    sessionStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(STORAGE_KEY);
     this.user.set(null);
     this.router.navigate(['/login'], { queryParams: { reason } });
   }
