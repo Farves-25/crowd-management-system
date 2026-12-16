@@ -1,12 +1,9 @@
 import {
-  ChangeDetectionStrategy,
   Component,
   ElementRef,
   OnDestroy,
-  afterNextRender,
-  effect,
+  afterRenderEffect,
   input,
-  untracked,
   viewChild,
 } from '@angular/core';
 import {
@@ -18,7 +15,6 @@ import {
   ChartType,
   DoughnutController,
   Filler,
-  Legend,
   LineController,
   LineElement,
   LinearScale,
@@ -27,56 +23,45 @@ import {
   Tooltip,
 } from 'chart.js';
 
-export interface LiveMarkerOptions {
-  // null hides it
-  index: number | null;
-  label: string;
-}
-
 declare module 'chart.js' {
   interface PluginOptionsByType<TType extends ChartType> {
-    liveMarker?: Partial<LiveMarkerOptions>;
+    liveMarker?: { index: number | null };
   }
 }
 
+// dashed red line with a LIVE tag at the current time
 const liveMarker: Plugin = {
   id: 'liveMarker',
-  afterDatasetsDraw(chart, _args, opts: Partial<LiveMarkerOptions>) {
-    if (opts?.index == null) return;
-    const x = chart.scales['x'];
-    const area = chart.chartArea;
-    if (!x || !area) return;
-    const px = x.getPixelForValue(opts.index);
-    if (px < area.left || px > area.right) return;
+  afterDatasetsDraw(chart, _args, opts: { index?: number | null }) {
+    if (opts.index == null) return;
+    const { ctx, chartArea: area } = chart;
+    const x = chart.scales['x'].getPixelForValue(opts.index);
+    if (x < area.left || x > area.right) return;
 
-    const ctx = chart.ctx;
-    const red = '#c62828';
-    const tagW = 20;
-    const tagH = 36;
-    const tagTop = area.top - 6;
+    const top = area.top - 6;
+    const width = 20;
+    const height = 36;
 
     ctx.save();
-    ctx.strokeStyle = red;
+    ctx.strokeStyle = ctx.fillStyle = '#c62828';
     ctx.lineWidth = 1.5;
     ctx.setLineDash([4, 4]);
     ctx.beginPath();
-    ctx.moveTo(px, tagTop + tagH);
-    ctx.lineTo(px, area.bottom);
+    ctx.moveTo(x, top + height);
+    ctx.lineTo(x, area.bottom);
     ctx.stroke();
 
-    ctx.setLineDash([]);
-    ctx.fillStyle = red;
     ctx.beginPath();
-    ctx.roundRect(px - tagW / 2, tagTop, tagW, tagH, 3);
+    ctx.roundRect(x - width / 2, top, width, height, 3);
     ctx.fill();
 
-    ctx.translate(px, tagTop + tagH / 2);
+    ctx.translate(x, top + height / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.fillStyle = '#fff';
     ctx.font = "600 9px 'IBM Plex Sans', sans-serif";
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(opts.label ?? 'LIVE', 0, 0.5);
+    ctx.fillText('LIVE', 0, 0.5);
     ctx.restore();
   },
 };
@@ -89,7 +74,6 @@ Chart.register(
   CategoryScale,
   Filler,
   Tooltip,
-  Legend,
   DoughnutController,
   ArcElement,
   liveMarker,
@@ -97,54 +81,37 @@ Chart.register(
 Chart.defaults.font.family = "'IBM Plex Sans', system-ui, sans-serif";
 Chart.defaults.font.size = 13;
 Chart.defaults.color = '#4b4f55';
-
-export function verticalGradient(rgb: string, topAlpha = 0.28) {
-  return (c: { chart: Chart }) => {
-    const { ctx, chartArea } = c.chart;
-    if (!chartArea) return `rgba(${rgb},${topAlpha / 2})`;
-    const g = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
-    g.addColorStop(0, `rgba(${rgb},${topAlpha})`);
-    g.addColorStop(1, `rgba(${rgb},0)`);
-    return g;
-  };
-}
+Chart.defaults.maintainAspectRatio = false;
 
 @Component({
   selector: 'app-chart',
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { style: 'display:block;position:relative;width:100%;height:100%' },
+  host: { class: 'relative block size-full' },
   template: `<canvas #canvas role="img" [attr.aria-label]="label()"></canvas>`,
 })
 export class ChartView implements OnDestroy {
   readonly type = input.required<ChartType>();
   readonly data = input.required<ChartData>();
-  readonly options = input<ChartOptions>({});
-  readonly label = input('Chart');
+  readonly options = input.required<ChartOptions>();
+  readonly label = input.required<string>();
 
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
-  private chart: Chart | null = null;
+  private chart?: Chart;
 
   constructor() {
-    afterNextRender(() => {
-      this.chart = new Chart(this.canvas().nativeElement, {
-        type: untracked(this.type),
-        data: untracked(this.data),
-        options: { responsive: true, maintainAspectRatio: false, ...untracked(this.options) },
-      });
-    });
-
-    effect(() => {
+    afterRenderEffect(() => {
       const data = this.data();
       const options = this.options();
-      if (!this.chart) return;
-      this.chart.data = data;
-      this.chart.options = { responsive: true, maintainAspectRatio: false, ...options };
-      this.chart.update();
+      if (this.chart) {
+        this.chart.data = data;
+        this.chart.options = options;
+        this.chart.update();
+      } else {
+        this.chart = new Chart(this.canvas().nativeElement, { type: this.type(), data, options });
+      }
     });
   }
 
   ngOnDestroy(): void {
     this.chart?.destroy();
-    this.chart = null;
   }
 }

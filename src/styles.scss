@@ -32,7 +32,6 @@
   --sev-high: #b71c1c;
   --sev-medium: #f39c12;
   --sev-low: #0b9e5a;
-  --live: #c62828;
   --dot: #ff5e61;
 
   --radius: 8px;
@@ -141,11 +140,6 @@
   &.ghost {
     border-color: transparent;
     background: transparent;
-  }
-
-  &.icon {
-    width: 38px;
-    padding: 0;
   }
 
   &.sm {

@@ -1,34 +1,38 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Observable, catchError, map, throwError } from 'rxjs';
 import { API_BASE_URL } from './config';
-import { LoginResponse } from './models';
 
-const STORAGE_KEY = 'cms.session';
+const STORAGE_KEY = 'cms.token';
+// setTimeout breaks for delays over ~24.8 days
+const MAX_TIMEOUT = 2_147_000_000;
 
 interface Session {
   token: string;
-  // ms, from the `exp` claim
-  exp: number;
   name: string;
   email: string;
+  exp: number;
 }
 
-// just for the name/expiry in the UI, the server checks the signature
-function decodeJwt(token: string): Record<string, unknown> | null {
+// only used for the name and expiry in the UI, the server checks the signature
+function readSession(token: string | null): Session | null {
+  if (!token) return null;
   try {
-    const part = token.split('.')[1];
-    const json = atob(
-      part
-        .replace(/-/g, '+')
-        .replace(/_/g, '/')
-        .padEnd(Math.ceil(part.length / 4) * 4, '='),
-    );
-    return JSON.parse(decodeURIComponent(escape(json)));
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(payload), (c) => c.charCodeAt(0));
+    const { name, email, exp } = JSON.parse(new TextDecoder().decode(bytes));
+    return exp * 1000 > Date.now() ? { token, name, email, exp: exp * 1000 } : null;
   } catch {
     return null;
   }
+}
+
+function loginError(err: HttpErrorResponse): string {
+  if (err.status === 0) return 'Unable to reach the server. Check your connection and try again.';
+  if (err.status === 400 || err.status === 401)
+    return err.error?.errorMessage || err.error?.message || 'Invalid email or password.';
+  return 'Sign-in failed. Please try again.';
 }
 
 // token goes in sessionStorage: per tab, gone when the tab closes
@@ -37,104 +41,39 @@ export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
 
-  private readonly session = signal<Session | null>(this.restore());
-  private expiryTimer: ReturnType<typeof setTimeout> | null = null;
-
-  readonly isAuthenticated = computed(() => this.session() !== null);
-  readonly user = computed(() => {
-    const s = this.session();
-    return s ? { name: s.name, email: s.email } : null;
-  });
+  readonly user = signal(readSession(sessionStorage.getItem(STORAGE_KEY)));
 
   constructor() {
-    this.scheduleExpiry();
+    effect((onCleanup) => {
+      const user = this.user();
+      if (!user) return;
+      const delay = Math.min(user.exp - Date.now(), MAX_TIMEOUT);
+      const timer = setTimeout(() => this.logout('expired'), delay);
+      onCleanup(() => clearTimeout(timer));
+    });
   }
 
   token(): string | null {
-    const s = this.session();
-    if (!s) return null;
-    if (Date.now() >= s.exp) {
-      this.logout('expired');
-      return null;
-    }
-    return s.token;
+    return this.user()?.token ?? null;
   }
 
   login(email: string, password: string): Observable<void> {
     return this.http
-      .post<LoginResponse>(`${API_BASE_URL}/api/auth/login`, { email, password })
+      .post<{ token: string }>(`${API_BASE_URL}/api/auth/login`, { email, password })
       .pipe(
-        map((res) => {
-          if (!res?.token) throw new Error('The server did not return a token.');
-          const claims = decodeJwt(res.token) ?? {};
-          const exp =
-            typeof claims['exp'] === 'number' ? claims['exp'] * 1000 : Date.now() + 3_600_000;
-          const session: Session = {
-            token: res.token,
-            exp,
-            name: typeof claims['name'] === 'string' ? claims['name'] : email,
-            email: typeof claims['email'] === 'string' ? claims['email'] : email,
-          };
-          this.persist(session);
-          this.session.set(session);
-          this.scheduleExpiry();
+        map(({ token }) => {
+          const session = readSession(token);
+          if (!session) throw new Error('Invalid token');
+          sessionStorage.setItem(STORAGE_KEY, token);
+          this.user.set(session);
         }),
-        catchError((err: unknown) => throwError(() => new Error(this.loginErrorMessage(err)))),
+        catchError((err) => throwError(() => new Error(loginError(err)))),
       );
   }
 
   logout(reason?: 'expired' | 'unauthorized'): void {
-    this.session.set(null);
-    this.persist(null);
-    if (this.expiryTimer) clearTimeout(this.expiryTimer);
-    this.expiryTimer = null;
-    const queryParams = reason ? { reason } : undefined;
-    this.router.navigate(['/login'], { queryParams });
-  }
-
-  private loginErrorMessage(err: unknown): string {
-    if (err instanceof HttpErrorResponse) {
-      if (err.status === 0)
-        return 'Unable to reach the server. Check your connection and try again.';
-      if (err.status === 401 || err.status === 400) {
-        return err.error?.errorMessage || err.error?.message || 'Invalid email or password.';
-      }
-      if (err.status === 429) return 'Too many attempts. Please wait a moment and try again.';
-      return 'Sign-in failed due to a server error. Please try again.';
-    }
-    return err instanceof Error ? err.message : 'Sign-in failed. Please try again.';
-  }
-
-  private scheduleExpiry(): void {
-    if (this.expiryTimer) clearTimeout(this.expiryTimer);
-    const s = this.session();
-    if (!s) return;
-    // setTimeout breaks for delays over ~24.8 days
-    const delay = Math.min(Math.max(s.exp - Date.now(), 0), 2_147_000_000);
-    this.expiryTimer = setTimeout(() => this.logout('expired'), delay);
-  }
-
-  private restore(): Session | null {
-    try {
-      const raw = sessionStorage.getItem(STORAGE_KEY);
-      if (!raw) return null;
-      const s = JSON.parse(raw) as Session;
-      if (!s?.token || typeof s.exp !== 'number' || Date.now() >= s.exp) {
-        sessionStorage.removeItem(STORAGE_KEY);
-        return null;
-      }
-      return s;
-    } catch {
-      return null;
-    }
-  }
-
-  private persist(s: Session | null): void {
-    try {
-      if (s) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(s));
-      else sessionStorage.removeItem(STORAGE_KEY);
-    } catch {
-      /* private mode etc. - just keep it in memory */
-    }
+    sessionStorage.removeItem(STORAGE_KEY);
+    this.user.set(null);
+    this.router.navigate(['/login'], { queryParams: { reason } });
   }
 }

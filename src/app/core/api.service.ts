@@ -1,83 +1,61 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, map, shareReplay, tap } from 'rxjs';
+import { Observable, shareReplay, tap } from 'rxjs';
 import { API_BASE_URL } from './config';
 import {
-  DemographicsResponse,
-  DwellResponse,
+  DemographicsBucket,
   EntryExitRequest,
   EntryExitResponse,
-  FootfallResponse,
-  OccupancyResponse,
+  OccupancyBucket,
   RangeRequest,
   Site,
 } from './models';
 
-// past windows don't change, so cache them once they're this old
-const SETTLED_MS = 10 * 60_000;
-const CACHE_LIMIT = 300;
+const TEN_MINUTES = 10 * 60_000;
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private readonly http = inject(HttpClient);
-  private readonly base = `${API_BASE_URL}/api`;
   private readonly cache = new Map<string, Observable<unknown>>();
 
-  sites(): Observable<Site[]> {
-    return this.http
-      .get<Site[]>(`${this.base}/sites`)
-      .pipe(map((s) => (Array.isArray(s) ? s : [])));
+  sites() {
+    return this.http.get<Site[]>(`${API_BASE_URL}/api/sites`);
   }
 
-  footfall(body: RangeRequest): Observable<FootfallResponse> {
-    return this.post<FootfallResponse>('analytics/footfall', body);
+  footfall(body: RangeRequest) {
+    return this.analytics<{ footfall: number }>('footfall', body);
   }
 
-  dwell(body: RangeRequest): Observable<DwellResponse> {
-    return this.post<DwellResponse>('analytics/dwell', body);
+  dwell(body: RangeRequest) {
+    return this.analytics<{ avgDwellMinutes: number }>('dwell', body);
   }
 
-  occupancy(body: RangeRequest): Observable<OccupancyResponse> {
-    return this.post<OccupancyResponse>('analytics/occupancy', body).pipe(
-      map((r) => ({ ...r, buckets: Array.isArray(r?.buckets) ? r.buckets : [] })),
-    );
+  occupancy(body: RangeRequest) {
+    return this.analytics<{ buckets: OccupancyBucket[] }>('occupancy', body);
   }
 
-  demographics(body: RangeRequest): Observable<DemographicsResponse> {
-    return this.post<DemographicsResponse>('analytics/demographics', body).pipe(
-      map((r) => ({ ...r, buckets: Array.isArray(r?.buckets) ? r.buckets : [] })),
-    );
+  demographics(body: RangeRequest) {
+    return this.analytics<{ buckets: DemographicsBucket[] }>('demographics', body);
   }
 
-  entryExit(body: EntryExitRequest): Observable<EntryExitResponse> {
-    return this.post<EntryExitResponse>('analytics/entry-exit', body).pipe(
-      map((r) => ({
-        ...r,
-        records: Array.isArray(r?.records) ? r.records : [],
-        totalRecords: r?.totalRecords ?? 0,
-        totalPages: Math.max(r?.totalPages ?? 1, 1),
-      })),
-    );
+  entryExit(body: EntryExitRequest) {
+    return this.analytics<EntryExitResponse>('entry-exit', body);
   }
 
   clearCache(): void {
     this.cache.clear();
   }
 
-  private post<T>(path: string, body: RangeRequest): Observable<T> {
-    const request$ = this.http.post<T>(`${this.base}/${path}`, body);
-    if (body.toUtc > Date.now() - SETTLED_MS) return request$;
+  // the analytics API is slow, so past windows (which don't change) are cached
+  private analytics<T>(path: string, body: RangeRequest): Observable<T> {
+    const request$ = this.http.post<T>(`${API_BASE_URL}/api/analytics/${path}`, body);
+    if (body.toUtc > Date.now() - TEN_MINUTES) return request$;
 
-    const key = `${path}|${JSON.stringify(body)}`;
-    const hit = this.cache.get(key) as Observable<T> | undefined;
-    if (hit) return hit;
+    const key = path + JSON.stringify(body);
+    const cached = this.cache.get(key) as Observable<T> | undefined;
+    if (cached) return cached;
 
-    const shared$ = request$.pipe(
-      // don't cache errors
-      tap({ error: () => this.cache.delete(key) }),
-      shareReplay({ bufferSize: 1, refCount: false }),
-    );
-    if (this.cache.size >= CACHE_LIMIT) this.cache.delete(this.cache.keys().next().value!);
+    const shared$ = request$.pipe(tap({ error: () => this.cache.delete(key) }), shareReplay(1));
     this.cache.set(key, shared$);
     return shared$;
   }

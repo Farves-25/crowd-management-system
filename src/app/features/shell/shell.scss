@@ -255,31 +255,6 @@ nav {
   margin-inline-start: auto;
 }
 
-.lang {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 10px 4px 4px;
-  border: 1px solid #e3e5e8;
-  border-radius: 999px;
-
-  button {
-    width: 34px;
-    height: 34px;
-    border: 0;
-    border-radius: 50%;
-    background: transparent;
-    color: var(--text-2);
-    font-size: 15px;
-    cursor: pointer;
-
-    &.on {
-      background: #47b2b0;
-      color: #fff;
-    }
-  }
-}
-
 .bell {
   position: relative;
   color: var(--text);

@@ -8,12 +8,6 @@
       <button class="btn sm" type="button" (click)="refresh()">Retry</button>
     </div>
   }
-  @if (slow()) {
-    <div class="banner" role="status">
-      <span class="spinner"></span> The analytics service is taking longer than usual. Results will
-      appear as soon as they are ready.
-    </div>
-  }
   @if (noActivity()) {
     <div class="banner" role="status">
       <app-icon name="calendar" [size]="16" /> No crowd activity has been recorded for this day.
@@ -27,72 +21,19 @@
     <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3 max-[900px]:grid-cols-1">
       <article class="card grid grid-cols-2 max-[560px]:grid-cols-1">
         <div class="flex min-h-[134px] flex-col px-4 pt-4 pb-3.5">
-          <h3 class="flex items-center gap-2 text-base font-medium">
-            {{ occupancyKpi()?.title ?? 'Live Occupancy' }}
-            @if (occupancyKpi()?.isLive) {
-              <span
-                class="inline-flex h-[18px] items-center gap-[5px] rounded-[3px] bg-down px-1.5 text-[10px] font-semibold tracking-[0.06em] text-white"
-              >
-                <span class="size-1.5 animate-pulse rounded-full bg-white"></span>LIVE
-              </span>
-            }
-          </h3>
-          @if (occupancyLoading()) {
-            <ng-container *ngTemplateOutlet="kpiSkeleton" />
-          } @else {
-            <div class="my-2.5 text-[26px] leading-tight font-medium tabular-nums">
-              {{
-                occupancyKpi()?.value == null ? '--' : (occupancyKpi()!.value! | number: '1.0-0')
-              }}
-            </div>
-            <ng-container
-              *ngTemplateOutlet="
-                trendTpl;
-                context: {
-                  $implicit: occupancyKpi()?.trend,
-                  pending: occupancyKpi()?.compareLoading,
-                }
-              "
-            />
-          }
+          <ng-container *ngTemplateOutlet="kpi; context: { $implicit: occupancyKpi() }" />
         </div>
 
         <!-- inset divider: vertical on desktop, horizontal once the pair stacks -->
         <div
           class="relative flex min-h-[134px] flex-col pt-4 pe-4 pb-3.5 ps-8 before:absolute before:inset-y-4 before:start-0 before:w-px before:bg-[#dfe7f0] max-[560px]:ps-4 max-[560px]:before:inset-x-4 max-[560px]:before:top-0 max-[560px]:before:bottom-auto max-[560px]:before:h-px max-[560px]:before:w-auto"
         >
-          <h3 class="text-base font-medium">{{ ctx.isToday() ? "Today's Footfall" : 'Footfall' }}</h3>
-          @if (footfallLoading()) {
-            <ng-container *ngTemplateOutlet="kpiSkeleton" />
-          } @else {
-            <div class="my-2.5 text-[26px] leading-tight font-medium tabular-nums">
-              {{ data()?.footfall == null ? '--' : (data()!.footfall! | number) }}
-            </div>
-            <ng-container
-              *ngTemplateOutlet="
-                trendTpl;
-                context: { $implicit: footfallTrend(), pending: footfallCompareLoading() }
-              "
-            />
-          }
+          <ng-container *ngTemplateOutlet="kpi; context: { $implicit: footfallKpi() }" />
         </div>
       </article>
 
       <article class="card flex min-h-[134px] flex-col px-4 pt-4 pb-3.5">
-        <h3 class="text-base font-medium">Avg Dwell Time</h3>
-        @if (dwellLoading()) {
-          <ng-container *ngTemplateOutlet="kpiSkeleton" />
-        } @else {
-          <div class="my-2.5 text-[26px] leading-tight font-medium tabular-nums">
-            {{ data()?.dwell ? formatMinutes(data()!.dwell) : '--' }}
-          </div>
-          <ng-container
-            *ngTemplateOutlet="
-              trendTpl;
-              context: { $implicit: dwellTrend(), pending: dwellCompareLoading() }
-            "
-          />
-        }
+        <ng-container *ngTemplateOutlet="kpi; context: { $implicit: dwellKpi() }" />
       </article>
     </div>
 
@@ -104,14 +45,14 @@
         />
       </header>
       <div class="relative h-[290px] max-[560px]:h-60">
-        @if (!occupancyLoading()) {
+        @if (occupancy() !== undefined) {
           <app-chart
             type="line"
             [data]="occupancyChart()"
             [options]="occupancyOptions()"
             label="Overall Occupancy"
           />
-          @if (!occupancyHasData()) {
+          @if (!hasOccupancy()) {
             <ng-container *ngTemplateOutlet="chartEmpty" />
           }
         } @else {
@@ -135,12 +76,12 @@
           class="flex flex-col gap-[18px] px-1 pt-3.5 pb-3 max-[1180px]:flex-row max-[1180px]:items-center max-[1180px]:justify-center max-[1180px]:gap-10 max-[560px]:flex-col max-[560px]:items-start"
         >
           <div class="relative size-[180px]">
-            @if (!demographicsLoading()) {
+            @if (demographics() !== undefined) {
               <app-chart
                 class="z-10"
                 type="doughnut"
                 [data]="splitChart()"
-                [options]="doughnutOptions()"
+                [options]="splitOptions()"
                 label="Chart of Demographics"
               />
               <div
@@ -158,7 +99,7 @@
               <app-icon name="male" [size]="30" class="text-teal-dark" />
               <span
                 ><strong class="font-medium tabular-nums">{{
-                  genderSplit() ? genderSplit()!.male + '%' : '--'
+                  genderSplit() ? genderSplit()?.male + '%' : '--'
                 }}</strong>
                 Males</span
               >
@@ -167,7 +108,7 @@
               <app-icon name="female" [size]="30" class="text-teal-light" />
               <span
                 ><strong class="font-medium tabular-nums">{{
-                  genderSplit() ? genderSplit()!.female + '%' : '--'
+                  genderSplit() ? genderSplit()?.female + '%' : '--'
                 }}</strong>
                 Females</span
               >
@@ -189,11 +130,11 @@
           </span>
         </header>
         <div class="relative h-[360px] max-[560px]:h-[260px]">
-          @if (!demographicsLoading()) {
+          @if (demographics() !== undefined) {
             <app-chart
               type="line"
               [data]="demographicsChart()"
-              [options]="demographicsOptions()"
+              [options]="demographicsOptions"
               label="Demographics Analysis"
             />
             @if (!genderSplit()) {
@@ -223,34 +164,41 @@
   </div>
 </ng-template>
 
-<ng-template #kpiSkeleton>
-  <span class="skeleton mt-2 mb-3 h-[34px] w-[45%]"></span>
-  <span class="skeleton h-4 w-[70%]"></span>
-</ng-template>
-
-<ng-template #trendTpl let-t let-pending="pending">
-  <div class="mt-auto flex flex-col items-start gap-0.5 text-[15px] font-light text-ink-2">
-    @if (pending) {
-      <span class="skeleton h-3.5 w-[18px]"></span>
-      <span class="text-ink-3">Comparing...</span>
-    } @else if (t) {
-      @if (t.dir !== 'flat') {
-        <app-icon
-          class="flip-rtl"
-          [class]="t.dir === 'up' ? 'text-up' : 'text-down'"
-          [name]="t.dir === 'up' ? 'trendUp' : 'trendDown'"
-          [size]="18"
-          [stroke]="1.8"
-        />
-      }
-      <span>
-        @if (t.dir !== 'flat') {
-          <span class="tabular-nums">{{ t.pct | number: '1.0-0' }}%</span>
-        }
-        {{ t.text }}
+<ng-template #kpi let-kpi>
+  <h3 class="flex items-center gap-2 text-base font-medium">
+    {{ kpi.title }}
+    @if (kpi.isLive) {
+      <span
+        class="inline-flex h-[18px] items-center gap-[5px] rounded-[3px] bg-down px-1.5 text-[10px] font-semibold tracking-[0.06em] text-white"
+      >
+        <span class="size-1.5 animate-pulse rounded-full bg-white"></span>LIVE
       </span>
-    } @else {
-      <span class="text-ink-3">No data to compare</span>
     }
-  </div>
+  </h3>
+  @if (kpi.loading) {
+    <span class="skeleton mt-2 mb-3 h-[34px] w-[45%]"></span>
+    <span class="skeleton h-4 w-[70%]"></span>
+  } @else {
+    <div class="my-2.5 text-[26px] leading-tight font-medium tabular-nums">
+      {{ kpi.value ?? '--' }}
+    </div>
+    <div class="mt-auto flex flex-col items-start gap-0.5 text-[15px] font-light text-ink-2">
+      @if (kpi.comparing) {
+        <span class="text-ink-3">Comparing...</span>
+      } @else if (kpi.trend) {
+        @if (kpi.trend.pct) {
+          <app-icon
+            class="flip-rtl"
+            [class]="kpi.trend.pct > 0 ? 'text-up' : 'text-down'"
+            [name]="kpi.trend.pct > 0 ? 'trendUp' : 'trendDown'"
+            [size]="18"
+            [stroke]="1.8"
+          />
+        }
+        <span class="tabular-nums">{{ kpi.trend.text }}</span>
+      } @else {
+        <span class="text-ink-3">No data to compare</span>
+      }
+    </div>
+  }
 </ng-template>

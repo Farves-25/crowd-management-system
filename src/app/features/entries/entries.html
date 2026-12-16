@@ -2,7 +2,7 @@
 
 @if (error()) {
   <div class="banner error mb-3.5" role="alert">
-    <app-icon name="alert" [size]="16" /> {{ error() }}
+    <app-icon name="alert" [size]="16" /> Could not load crowd entries.
     <button class="btn sm" type="button" (click)="reload()">Retry</button>
   </div>
 }
@@ -41,13 +41,13 @@
           </tr>
         }
       } @else {
-        @for (r of records(); track trackRecord(r)) {
+        @for (r of records(); track visitKey(r)) {
           <tr class="hover:bg-[#fafbfb]">
             <td>
               <div class="flex items-center gap-2">
                 <span
                   class="grid size-[26px] flex-none place-items-center rounded-full text-[10.5px] font-semibold tracking-[0.02em] text-white"
-                  [style.background]="tint(r)"
+                  [style.background]="avatarColor(r.personName)"
                   aria-hidden="true"
                   >{{ initials(r.personName) }}</span
                 >
@@ -55,18 +55,16 @@
               </div>
             </td>
             <td>
-              <span>{{
-                gender(r) === 'male' ? 'Male' : gender(r) === 'female' ? 'Female' : '--'
-              }}</span>
+              <span>{{ (r.gender | titlecase) || '--' }}</span>
             </td>
-            <td class="tabular-nums" [title]="fullDate(r.entryUtc)">
+            <td class="tabular-nums" [title]="date(r.entryUtc)">
               <span>{{ time(r.entryUtc) }}</span>
             </td>
-            <td class="tabular-nums" [title]="fullDate(r.exitUtc)">
+            <td class="tabular-nums" [title]="date(r.exitUtc)">
               <span>{{ time(r.exitUtc) }}</span>
             </td>
             <td class="tabular-nums">
-              <span>{{ dwell(r) }}</span>
+              <span>{{ dwell(r.dwellMinutes) }}</span>
             </td>
           </tr>
         } @empty {
@@ -99,41 +97,41 @@
       <app-icon name="chevronLeft" [size]="18" class="flip-rtl" />
     </button>
 
-    @for (item of pageItems(); track item.kind === 'page' ? 'p' + item.n : 'g' + item.id) {
-      @if (item.kind === 'page') {
-        <button
-          type="button"
-          class="relative h-8 min-w-7 cursor-pointer px-1 tabular-nums hover:text-brand"
-          [attr.aria-current]="item.n === page() ? 'page' : null"
-          [attr.aria-label]="'Page ' + item.n"
-          (click)="goTo(item.n)"
-        >
-          {{ item.n | number }}
-          @if (item.n === page()) {
-            <span class="absolute inset-x-1 bottom-0.5 h-[3px] rounded-sm bg-brand"></span>
-          }
-        </button>
-      } @else if (jumpGap() === item.id) {
+    @for (item of pageItems(); track item.page) {
+      @if (item.gap && jumpGap() === item.page) {
         <input
           type="number"
           min="1"
           aria-label="Go to page"
           class="h-[30px] w-16 rounded border border-brand px-1.5 text-center outline-none focus:ring-3 focus:ring-brand-ring"
+          #jump
           [max]="totalPages()"
-          (keydown.enter)="submitJump($event)"
+          (keydown.enter)="jumpTo(jump.value)"
           (keydown.escape)="jumpGap.set(null)"
-          (blur)="submitJump($event)"
+          (blur)="jumpTo(jump.value)"
         />
-      } @else {
+      } @else if (item.gap) {
         <button
           type="button"
           class="h-7 min-w-7 cursor-pointer rounded border border-ink leading-none hover:border-brand hover:text-brand"
-          (click)="openJump(item.id)"
+          (click)="jumpGap.set(item.page)"
           aria-label="Jump to page"
         >
           ...
         </button>
       }
+      <button
+        type="button"
+        class="relative h-8 min-w-7 cursor-pointer px-1 tabular-nums hover:text-brand"
+        [attr.aria-current]="item.page === page() ? 'page' : null"
+        [attr.aria-label]="'Page ' + item.page"
+        (click)="goTo(item.page)"
+      >
+        {{ item.page | number }}
+        @if (item.page === page()) {
+          <span class="absolute inset-x-1 bottom-0.5 h-[3px] rounded-sm bg-brand"></span>
+        }
+      </button>
     }
 
     <button

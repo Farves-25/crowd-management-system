@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import { Component, computed, inject, input } from '@angular/core';
+import { DomSanitizer } from '@angular/platform-browser';
 
 const FILL = 'fill="currentColor" stroke="none"';
 
@@ -26,17 +26,12 @@ const PATHS: Record<string, string> = {
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   alert:
     '<path d="M10.3 4.2 2.6 18a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z"/><path d="M12 9.5v4"/><path d="M12 17.2h.01"/>',
-  refresh:
-    '<path d="M20 12a8 8 0 0 1-14.3 4.9"/><path d="M4 12A8 8 0 0 1 18.3 7.1"/><path d="M18.5 3v4.3h-4.3"/><path d="M5.5 21v-4.3h4.3"/>',
   male: `<circle ${FILL} cx="12" cy="3.6" r="2.4"/><path ${FILL} d="M8.6 7.4h6.8a1.6 1.6 0 0 1 1.6 1.6v6.2h-1.8V23h-2.4v-6.5h-1.6V23H8.8v-7.8H7V9a1.6 1.6 0 0 1 1.6-1.6Z"/>`,
   female: `<circle ${FILL} cx="12" cy="3.6" r="2.4"/><path ${FILL} d="M9.8 7.4h4.4a1.6 1.6 0 0 1 1.5 1.1l2.1 7.7h-2.9V23h-2.1v-6.8h-1.6V23H9.1v-6.8H6.2l2.1-7.7a1.6 1.6 0 0 1 1.5-1.1Z"/>`,
 };
 
-export type IconName = keyof typeof PATHS;
-
 @Component({
   selector: 'app-icon',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   host: { 'aria-hidden': 'true', style: 'display:inline-flex;flex:none' },
   template: `<svg
     [attr.width]="size()"
@@ -56,7 +51,7 @@ export class Icon {
   readonly size = input(20);
   readonly stroke = input(1.6);
   // only our own static paths go in here, never user input
-  protected readonly svg = computed<SafeHtml>(() =>
+  protected readonly svg = computed(() =>
     this.sanitizer.bypassSecurityTrustHtml(PATHS[this.name()] ?? ''),
   );
 }

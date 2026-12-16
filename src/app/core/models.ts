@@ -1,20 +1,7 @@
-export interface LoginResponse {
-  token: string;
-}
-
-export interface Zone {
-  zoneId: string;
-  name: string;
-  securityLevel: 'high' | 'medium' | 'low';
-}
-
 export interface Site {
   siteId: string;
   name: string;
-  city: string;
-  country: string;
   timezone: string;
-  zones: Zone[];
 }
 
 // times are UTC epoch ms
@@ -24,58 +11,15 @@ export interface RangeRequest {
   toUtc: number;
 }
 
-export interface FootfallResponse {
-  siteId: string;
-  fromUtc: number;
-  toUtc: number;
-  footfall: number;
-}
-
-export interface DwellResponse {
-  siteId: string;
-  fromUtc: number;
-  toUtc: number;
-  avgDwellMinutes: number;
-  dwellRecords: number;
-}
-
 export interface OccupancyBucket {
   utc: number;
-  local: string;
   avg: number;
-}
-
-export interface OccupancyResponse {
-  siteId: string;
-  timezone: string;
-  buckets: OccupancyBucket[];
 }
 
 export interface DemographicsBucket {
   utc: number;
-  local: string;
   male: number;
   female: number;
-}
-
-export interface DemographicsResponse {
-  siteId: string;
-  timezone: string;
-  buckets: DemographicsBucket[];
-}
-
-export interface EntryExitRecord {
-  personId: string;
-  personName: string;
-  gender?: string;
-  zoneId: string;
-  zoneName: string;
-  severity: string;
-  entryUtc: number;
-  entryLocal: string;
-  exitUtc: number | null;
-  exitLocal: string | null;
-  dwellMinutes: number | null;
 }
 
 export interface EntryExitRequest extends RangeRequest {
@@ -83,35 +27,38 @@ export interface EntryExitRequest extends RangeRequest {
   pageNumber: number;
 }
 
+export interface EntryExitRecord {
+  personId: string;
+  personName: string;
+  gender?: string;
+  zoneName: string;
+  entryUtc: number;
+  exitUtc: number | null;
+  dwellMinutes: number | null;
+}
+
 export interface EntryExitResponse {
-  siteId: string;
   totalRecords: number;
   totalPages: number;
-  pageNumber: number;
-  pageSize: number;
   records: EntryExitRecord[];
 }
 
-export interface CrowdAlert {
-  id: string;
-  action: 'entry' | 'exit' | 'unknown';
-  severity: 'high' | 'medium' | 'low' | 'unknown';
-  siteId: string | null;
-  siteName: string | null;
-  zoneId: string | null;
-  zoneName: string | null;
-  personName: string | null;
+export interface AlertEvent {
+  eventId: string;
   ts: number;
+  // entry, exit, zone-entry, zone-exit
+  direction: string;
+  severity: string;
+  siteId: string;
+  zoneName: string;
+  personName: string;
+}
+
+export interface CrowdAlert extends AlertEvent {
   read: boolean;
 }
 
 export interface LiveOccupancyEvent {
-  siteId: string | null;
-  // null = count for the whole site
-  scopeId: string | null;
-  scopeName: string | null;
-  count: number;
-  ts: number;
+  siteId: string;
+  siteOccupancy: number;
 }
-
-export type ConnectionState = 'connecting' | 'connected' | 'disconnected';

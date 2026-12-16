@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { provideNativeDateAdapter } from '@angular/material/core';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { ContextService } from '../core/context.service';
@@ -8,7 +8,6 @@ import { Icon } from './icon';
   selector: 'app-page-header',
   imports: [Icon, MatDatepickerModule],
   providers: [provideNativeDateAdapter()],
-  changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'mb-5 flex items-center justify-between gap-4' },
   template: `
     <h1 class="text-xl font-medium">{{ title() }}</h1>
@@ -56,23 +55,19 @@ export class PageHeader {
 
   protected readonly label = computed(() => {
     if (this.ctx.isToday()) return 'Today';
-    return new Intl.DateTimeFormat('en-US', {
+    return this.selected().toLocaleDateString('en-US', {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
-    }).format(this.selected());
+    });
   });
 
   protected onPick(value: Date | null): void {
     if (!value) return;
-    const iso = `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
-    this.ctx.selectDate(iso === this.ctx.today() ? null : iso);
+    // sv-SE formats as yyyy-mm-dd
+    this.ctx.selectDate(value.toLocaleDateString('sv-SE'));
   }
 }
 
-const pad = (n: number) => String(n).padStart(2, '0');
-
-function toDate(iso: string): Date {
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, m - 1, d);
-}
+// ISO date as local midnight, which is what the datepicker works with
+const toDate = (iso: string) => new Date(`${iso}T00:00`);

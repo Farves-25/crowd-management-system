@@ -1,19 +1,12 @@
-import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, DestroyRef, WritableSignal, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { ChartData, ChartOptions } from 'chart.js';
 import {
+  EMPTY,
   Observable,
   catchError,
   concat,
-  filter,
   finalize,
   map,
   merge,
@@ -25,347 +18,173 @@ import { ApiService } from '../../core/api.service';
 import { ContextService } from '../../core/context.service';
 import { DemographicsBucket, OccupancyBucket, Site } from '../../core/models';
 import { SocketService } from '../../core/socket.service';
-import {
-  DAY,
-  addDays,
-  dayWindow,
-  formatInZone,
-  formatMinutes,
-  zonedMidnight,
-} from '../../core/time';
-import { ChartView, verticalGradient } from '../../shared/chart';
+import { DAY, HOUR, dayWindow, formatInZone, formatMinutes } from '../../core/time';
+import { ChartView } from '../../shared/chart';
 import { Icon } from '../../shared/icon';
 import { PageHeader } from '../../shared/page-header';
+import { lineDataset, lineOptions } from './charts';
 
-const HOUR = 3_600_000;
 const AUTO_REFRESH_MS = 5 * 60_000;
-const SLOW_MS = 6_000;
-
-const TEAL_LINE = '#5fa8a4';
 const MALE = '#7fb2b1';
 const FEMALE = '#b5e0df';
 
 // undefined = loading, null = failed
 type Loadable<T> = T | null | undefined;
 
-interface Metrics {
-  footfall: Loadable<number>;
-  prevFootfall: Loadable<number>;
-  dwell: Loadable<number>;
-  prevDwell: Loadable<number>;
-  occupancy: Loadable<OccupancyBucket[]>;
-  prevOccupancy: Loadable<OccupancyBucket[]>;
-  demographics: Loadable<DemographicsBucket[]>;
-}
-
-interface DashboardState extends Metrics {
-  site: Site;
-  date: string;
-  isToday: boolean;
-  fetchedAt: number;
-  slots: number[];
-}
-
-const EMPTY_METRICS: Metrics = {
-  footfall: undefined,
-  prevFootfall: undefined,
-  dwell: undefined,
-  prevDwell: undefined,
-  occupancy: undefined,
-  prevOccupancy: undefined,
-  demographics: undefined,
-};
-
-const FAILED_LABEL: Record<keyof Metrics, string> = {
-  footfall: 'Footfall',
-  prevFootfall: 'Footfall',
-  dwell: 'Avg Dwell Time',
-  prevDwell: 'Avg Dwell Time',
-  occupancy: 'Occupancy',
-  prevOccupancy: 'Occupancy',
-  demographics: 'Demographics',
-};
-
-export interface Trend {
-  pct: number;
-  dir: 'up' | 'down' | 'flat';
-  text: string;
-}
-
-// matches by time, not index, so half-hour offsets (India) still line up
-function slotValues<T extends { utc: number }>(
-  slots: number[],
-  buckets: Loadable<T[]>,
-  pick: (b: T) => number,
-) {
-  const out: (number | null)[] = slots.map(() => null);
-  if (!buckets?.length || !slots.length) return out;
-  for (const b of buckets) {
-    const i = Math.round((b.utc - slots[0]) / HOUR);
-    if (i >= 0 && i < out.length) out[i] = pick(b);
-  }
-  return out;
-}
+const WHOLE = { maximumFractionDigits: 0 };
+const round1 = (n: number) => Math.round(n * 10) / 10;
+const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
 @Component({
   selector: 'app-dashboard',
-  imports: [ChartView, Icon, DecimalPipe, NgTemplateOutlet, PageHeader],
-  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [ChartView, Icon, NgTemplateOutlet, PageHeader],
   templateUrl: './dashboard.html',
   host: { class: 'block' },
 })
 export class Dashboard {
   private readonly api = inject(ApiService);
-  protected readonly ctx = inject(ContextService);
+  private readonly ctx = inject(ContextService);
   private readonly socket = inject(SocketService);
 
+  private readonly footfall = signal<Loadable<number>>(undefined);
+  private readonly prevFootfall = signal<Loadable<number>>(undefined);
+  private readonly dwell = signal<Loadable<number>>(undefined);
+  private readonly prevDwell = signal<Loadable<number>>(undefined);
+  protected readonly occupancy = signal<Loadable<OccupancyBucket[]>>(undefined);
+  private readonly prevOccupancy = signal<Loadable<OccupancyBucket[]>>(undefined);
+  protected readonly demographics = signal<Loadable<DemographicsBucket[]>>(undefined);
+
+  protected readonly failed = signal<string[]>([]);
+  private readonly loading = signal(true);
   private readonly refreshTick = signal(0);
-  protected readonly data = signal<DashboardState | null>(null);
-  private readonly failedKeys = signal<(keyof Metrics)[]>([]);
-  protected readonly loading = signal(true);
-  protected readonly slow = signal(false);
-  private readonly now = signal(Date.now());
+  // start of every hour in the loaded day
+  private readonly hours = signal<number[]>([]);
+  private loadedView = '';
 
-  protected readonly formatMinutes = formatMinutes;
-
-  protected readonly failed = computed(() => [
-    ...new Set(this.failedKeys().map((k) => FAILED_LABEL[k])),
-  ]);
-
-  private readonly live = computed(() => {
-    const site = this.ctx.site();
-    return site ? this.socket.liveOccupancyFor(site.siteId) : null;
-  });
-
-  protected readonly footfallLoading = computed(() => this.data()?.footfall === undefined);
-  protected readonly dwellLoading = computed(() => this.data()?.dwell === undefined);
-  protected readonly occupancyLoading = computed(() => this.data()?.occupancy === undefined);
-  protected readonly demographicsLoading = computed(() => this.data()?.demographics === undefined);
-
-  private trend(cur: Loadable<number>, prev: Loadable<number>): Trend | null {
-    if (cur == null || prev == null || prev === 0) return null;
-    const raw = ((cur - prev) / prev) * 100;
-    const pct = Math.abs(raw);
-    const today = this.data()?.isToday ?? true;
-    if (pct < 0.5)
-      return {
-        pct: 0,
-        dir: 'flat',
-        text: today ? 'Same as yesterday' : 'Same as previous day',
-      };
-    const up = raw > 0;
-    const text = `${up ? 'More' : 'Less'} than ${today ? 'yesterday' : 'previous day'}`;
-    return { pct, dir: up ? 'up' : 'down', text };
-  }
+  private readonly live = computed(
+    () => this.socket.occupancy()[this.ctx.site()?.siteId ?? ''] ?? null,
+  );
 
   protected readonly occupancyKpi = computed(() => {
-    const d = this.data();
-    if (!d) return null;
-    const valid = (d.occupancy ?? []).filter((b) => b.utc < d.fetchedAt);
-    const compareLoading = d.prevOccupancy === undefined;
-    const prevAt = (utc: number) => d.prevOccupancy?.find((b) => b.utc === utc - DAY)?.avg ?? null;
+    const occupancy = this.occupancy();
+    const prev = this.prevOccupancy();
+    const kpi = { loading: occupancy === undefined, comparing: prev === undefined };
 
-    if (d.isToday) {
+    if (this.ctx.isToday()) {
       const live = this.live();
-      const latest = valid.at(-1) ?? null;
-      const value = live ? live.count : latest ? latest.avg : d.occupancy === null ? null : 0;
+      const latest = occupancy?.filter((b) => b.utc < this.ctx.now()).at(-1);
+      const value = live ?? latest?.avg ?? (occupancy ? 0 : null);
+      const yesterday = latest && prev?.find((b) => b.utc === latest.utc - DAY)?.avg;
       return {
+        ...kpi,
         title: 'Live Occupancy',
-        value,
-        isLive: !!live,
-        trend: latest ? this.trend(value, prevAt(latest.utc)) : null,
-        compareLoading,
+        isLive: live !== null,
+        value: value?.toLocaleString('en-US', WHOLE),
+        trend: this.trend(value, yesterday),
       };
     }
 
-    const peak = valid.reduce<OccupancyBucket | null>(
-      (m, b) => (!m || b.avg > m.avg ? b : m),
-      null,
-    );
-    const prevPeak = (d.prevOccupancy ?? []).reduce((m, b) => Math.max(m, b.avg), 0);
+    const peak = occupancy && Math.max(0, ...occupancy.map((b) => b.avg));
+    const prevPeak = prev && Math.max(0, ...prev.map((b) => b.avg));
     return {
+      ...kpi,
       title: 'Peak Occupancy',
-      value: peak?.avg ?? (d.occupancy === null ? null : 0),
-      isLive: false,
-      trend: this.trend(peak?.avg, prevPeak || null),
-      compareLoading,
+      value: peak?.toLocaleString('en-US', WHOLE),
+      trend: this.trend(peak, prevPeak),
     };
   });
 
-  protected readonly footfallTrend = computed(() =>
-    this.trend(this.data()?.footfall, this.data()?.prevFootfall),
-  );
-  protected readonly dwellTrend = computed(() =>
-    this.trend(this.data()?.dwell, this.data()?.prevDwell),
-  );
-  protected readonly footfallCompareLoading = computed(
-    () => this.data()?.prevFootfall === undefined,
-  );
-  protected readonly dwellCompareLoading = computed(() => this.data()?.prevDwell === undefined);
+  protected readonly footfallKpi = computed(() => ({
+    title: this.ctx.isToday() ? "Today's Footfall" : 'Footfall',
+    value: this.footfall()?.toLocaleString('en-US'),
+    trend: this.trend(this.footfall(), this.prevFootfall()),
+    loading: this.footfall() === undefined,
+    comparing: this.prevFootfall() === undefined,
+  }));
 
-  // Narrow slices of data(), so a chart only redraws (and re-animates) when its own data changes,
-  // not every time one of the other API responses lands.
-  private readonly slots = computed(() => this.data()?.slots ?? []);
-  private readonly chartTz = computed(() => this.data()?.site.timezone ?? null);
-  private readonly dayIsToday = computed(() => this.data()?.isToday ?? false);
-  private readonly occupancyBuckets = computed(() => this.data()?.occupancy);
-  private readonly demographicsBuckets = computed(() => this.data()?.demographics);
-
-  protected readonly labels = computed(() => {
-    const tz = this.chartTz();
-    return tz ? this.slots().map((s) => formatInZone(s, tz, 'axis')) : [];
-  });
-
-  protected readonly occupancyChart = computed<ChartData<'line'>>(() => {
-    const slots = this.slots();
-    const occupancy = this.occupancyBuckets();
+  protected readonly dwellKpi = computed(() => {
+    const dwell = this.dwell();
     return {
-      labels: this.labels(),
-      datasets: [
-        {
-          label: 'Occupancy',
-          data: slotValues(slots, occupancy, (b) => Math.round(b.avg * 10) / 10),
-          borderColor: TEAL_LINE,
-          backgroundColor: verticalGradient('95,168,164', 0.22),
-          fill: 'origin',
-          tension: 0.3,
-          borderWidth: 2,
-          pointRadius: 0,
-          pointHoverRadius: 4,
-          pointHoverBackgroundColor: TEAL_LINE,
-        },
-      ],
+      title: 'Avg Dwell Time',
+      value: dwell ? formatMinutes(dwell) : null,
+      trend: this.trend(dwell, this.prevDwell()),
+      loading: dwell === undefined,
+      comparing: this.prevDwell() === undefined,
     };
   });
 
-  protected readonly occupancyHasData = computed(() =>
-    (this.data()?.occupancy ?? []).some((b) => b.avg > 0),
+  private readonly labels = computed(() =>
+    this.hours().map((h) => formatInZone(h, this.ctx.timezone(), 'time24').replace(/^0/, '')),
   );
 
-  private readonly liveIndex = computed(() => {
-    const slots = this.slots();
-    if (!this.dayIsToday() || !slots.length) return null;
-    return (this.now() - slots[0]) / HOUR;
-  });
+  protected readonly occupancyChart = computed<ChartData<'line'>>(() => ({
+    labels: this.labels(),
+    datasets: [
+      lineDataset(
+        'Occupancy',
+        '#5fa8a4',
+        this.perHour(this.occupancy(), (b) => b.avg),
+      ),
+    ],
+  }));
 
-  protected readonly demographicsChart = computed<ChartData<'line'>>(() => {
-    const slots = this.slots();
-    const demographics = this.demographicsBuckets();
-    const series = (
-      label: string,
-      color: string,
-      rgb: string,
-      pick: (b: DemographicsBucket) => number,
-    ) => ({
-      label,
-      data: slotValues(slots, demographics, pick),
-      borderColor: color,
-      backgroundColor: verticalGradient(rgb, 0.18),
-      fill: 'origin' as const,
-      tension: 0.3,
-      borderWidth: 2,
-      pointRadius: 0,
-      pointHoverRadius: 4,
-      pointHoverBackgroundColor: color,
-    });
-    return {
-      labels: this.labels(),
-      datasets: [
-        series('Male', MALE, '127,178,177', (b) => Math.round(b.male * 10) / 10),
-        series('Female', FEMALE, '181,224,223', (b) => Math.round(b.female * 10) / 10),
-      ],
-    };
-  });
-
-  protected readonly genderSplit = computed(
-    () => {
-      const buckets = this.demographicsBuckets() ?? [];
-      const male = buckets.reduce((s, b) => s + (b.male || 0), 0);
-      const female = buckets.reduce((s, b) => s + (b.female || 0), 0);
-      const total = male + female;
-      if (!total) return null;
-      const malePct = Math.round((male / total) * 100);
-      return { male: malePct, female: 100 - malePct };
-    },
-    { equal: (a, b) => a?.male === b?.male && a?.female === b?.female },
+  protected readonly occupancyOptions = computed(() =>
+    lineOptions(this.ctx.isToday() ? (this.ctx.now() - this.hours()[0]) / HOUR : null),
   );
+
+  protected readonly hasOccupancy = computed(() => this.occupancy()?.some((b) => b.avg > 0));
+
+  protected readonly demographicsChart = computed<ChartData<'line'>>(() => ({
+    labels: this.labels(),
+    datasets: [
+      lineDataset(
+        'Male',
+        MALE,
+        this.perHour(this.demographics(), (b) => b.male),
+      ),
+      lineDataset(
+        'Female',
+        FEMALE,
+        this.perHour(this.demographics(), (b) => b.female),
+      ),
+    ],
+  }));
+
+  protected readonly demographicsOptions = lineOptions();
+
+  protected readonly genderSplit = computed(() => {
+    const buckets = this.demographics() ?? [];
+    const male = sum(buckets.map((b) => b.male));
+    const total = male + sum(buckets.map((b) => b.female));
+    if (!total) return null;
+    const malePct = Math.round((male / total) * 100);
+    return { male: malePct, female: 100 - malePct };
+  });
 
   protected readonly splitChart = computed<ChartData<'doughnut'>>(() => {
-    const s = this.genderSplit();
+    const split = this.genderSplit();
+    if (!split) return { datasets: [{ data: [1], backgroundColor: '#eef1f3', borderWidth: 0 }] };
     return {
       // female first so the male arc ends up on the left
       labels: ['Females', 'Males'],
       datasets: [
         {
-          data: s ? [s.female, s.male] : [1],
-          backgroundColor: s ? [FEMALE, MALE] : ['#eef1f3'],
+          data: [split.female, split.male],
+          backgroundColor: [FEMALE, MALE],
           borderWidth: 0,
-          borderRadius: s ? 8 : 0,
-          spacing: s ? 6 : 0,
-          hoverOffset: s ? 3 : 0,
+          borderRadius: 8,
+          spacing: 6,
+          hoverOffset: 3,
         },
       ],
     };
   });
 
-  protected readonly noActivity = computed(() => {
-    const d = this.data();
-    if (!d || this.loading() || this.failedKeys().length) return false;
-    return !d.footfall && !this.occupancyHasData() && !this.genderSplit() && !this.live();
-  });
-
-  private lineOptions(withLive: boolean): ChartOptions<'line'> {
-    const grid = { color: '#e3e6e9', tickBorderDash: [4, 4] };
-    return {
-      interaction: { mode: 'index', intersect: false },
-      animation: { duration: 300 },
-      layout: { padding: { top: withLive ? 10 : 4 } },
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          backgroundColor: '#1f3b3b',
-          padding: 10,
-          boxPadding: 4,
-          callbacks: {
-            label: (c) =>
-              ` ${c.dataset.label}: ${c.parsed.y == null ? '--' : c.parsed.y.toLocaleString('en-US', { maximumFractionDigits: 1 })}`,
-          },
-        },
-        liveMarker: { index: withLive ? this.liveIndex() : null, label: 'LIVE' },
-      },
-      scales: {
-        x: {
-          grid: { ...grid, drawTicks: false, display: true },
-          border: { display: false, dash: [4, 4] },
-          ticks: { maxRotation: 0, autoSkipPadding: 18, padding: 10 },
-          title: {
-            display: true,
-            text: 'Time',
-            padding: { top: 8 },
-            font: { size: 14 },
-          },
-        },
-        y: {
-          beginAtZero: true,
-          grace: '10%',
-          grid: { ...grid, drawTicks: false },
-          border: { display: true, color: '#c9ccd0', dash: [4, 4] },
-          ticks: { precision: 0, padding: 10 },
-          title: { display: true, text: 'Count', font: { size: 14 } },
-        },
-      },
-    };
-  }
-
-  protected readonly occupancyOptions = computed(() => this.lineOptions(true));
-  protected readonly demographicsOptions = computed(() => this.lineOptions(false));
-
-  protected readonly doughnutOptions = computed<ChartOptions<'doughnut'>>(() => ({
+  protected readonly splitOptions = computed<ChartOptions<'doughnut'>>(() => ({
     cutout: '80%',
     rotation: 8,
     animation: { duration: 400 },
     plugins: {
-      legend: { display: false },
       tooltip: {
         enabled: !!this.genderSplit(),
         backgroundColor: '#1f3b3b',
@@ -374,97 +193,113 @@ export class Dashboard {
     },
   }));
 
-  constructor() {
-    const params = computed(() => {
-      const site = this.ctx.site();
-      return site ? { site, date: this.ctx.date(), tick: this.refreshTick() } : null;
-    });
+  protected readonly noActivity = computed(
+    () =>
+      !this.loading() &&
+      !this.failed().length &&
+      !this.footfall() &&
+      !this.hasOccupancy() &&
+      !this.genderSplit() &&
+      !this.live(),
+  );
 
-    let slowTimer: ReturnType<typeof setTimeout> | undefined;
+  constructor() {
+    const params = computed(() => ({
+      site: this.ctx.site(),
+      date: this.ctx.date(),
+      tick: this.refreshTick(),
+    }));
     toObservable(params)
       .pipe(
-        filter((p): p is NonNullable<typeof p> => p !== null),
-        switchMap((p) => {
-          clearTimeout(slowTimer);
-          this.slow.set(false);
-          slowTimer = setTimeout(() => this.slow.set(true), SLOW_MS);
-          return this.load(p.site, p.date).pipe(
-            finalize(() => {
-              clearTimeout(slowTimer);
-              this.slow.set(false);
-            }),
-          );
-        }),
+        switchMap(({ site, date }) => (site ? this.load(site, date) : EMPTY)),
         takeUntilDestroyed(),
       )
       .subscribe();
 
     // live occupancy comes from the socket, this just refreshes the rest of today
-    const refreshTimer = setInterval(() => {
-      if (this.ctx.isToday() && !this.loading() && document.visibilityState === 'visible')
-        this.refresh();
+    const timer = setInterval(() => {
+      if (this.ctx.isToday() && !this.loading() && !document.hidden) this.refresh();
     }, AUTO_REFRESH_MS);
-    const clockTimer = setInterval(() => this.now.set(Date.now()), 60_000);
-    inject(DestroyRef).onDestroy(() => {
-      clearInterval(refreshTimer);
-      clearInterval(clockTimer);
-      clearTimeout(slowTimer);
-    });
+    inject(DestroyRef).onDestroy(() => clearInterval(timer));
   }
 
-  refresh(): void {
+  protected refresh(): void {
     this.refreshTick.update((n) => n + 1);
   }
 
-  // selected day first, then the comparison windows. each card fills in as its own data arrives
-  private load(site: Site, date: string): Observable<unknown> {
-    const now = Date.now();
-    this.now.set(now);
-    const w = dayWindow(date, site.timezone, now);
-    const dayEnd = zonedMidnight(addDays(date, 1), site.timezone);
-    const slots: number[] = [];
-    for (let t = w.from; t < dayEnd; t += HOUR) slots.push(t);
+  // selected day first, then the comparisons. each card fills in as its own data arrives
+  private load({ siteId, timezone }: Site, date: string): Observable<unknown> {
+    const day = dayWindow(date, timezone);
+    const hours: number[] = [];
+    for (let t = day.from; t < day.end; t += HOUR) hours.push(t);
+    this.hours.set(hours);
 
-    const prev = this.data();
-    const sameView = prev?.site.siteId === site.siteId && prev.date === date;
-    this.data.set({
-      ...(sameView ? prev : EMPTY_METRICS),
-      site,
-      date,
-      isToday: w.isToday,
-      fetchedAt: now,
-      slots,
-    });
-    this.failedKeys.set([]);
+    // keep showing the old numbers when it's only a refresh
+    const view = siteId + date;
+    if (view !== this.loadedView) this.clear();
+    this.loadedView = view;
+    this.failed.set([]);
     this.loading.set(true);
 
-    const siteId = site.siteId;
-    const cur = { siteId, fromUtc: w.from, toUtc: w.to };
-    const cmp = { siteId, fromUtc: w.prevFrom, toUtc: w.prevTo };
-    const prevDay = { siteId, fromUtc: w.prevFrom, toUtc: w.from };
-
-    const apply = <K extends keyof Metrics>(key: K, source: Observable<Metrics[K]>) =>
-      source.pipe(
-        tap((value) => this.data.update((d) => (d ? { ...d, [key]: value } : d))),
-        catchError(() => {
-          this.data.update((d) => (d ? { ...d, [key]: null } : d));
-          this.failedKeys.update((f) => [...f, key]);
-          return of(null);
-        }),
-      );
+    const current = { siteId, fromUtc: day.from, toUtc: day.to };
+    const previous = { siteId, fromUtc: day.prevFrom, toUtc: day.prevTo };
+    const previousDay = { siteId, fromUtc: day.prevFrom, toUtc: day.from };
+    const { api } = this;
 
     return concat(
       merge(
-        apply('footfall', this.api.footfall(cur).pipe(map((r) => r.footfall ?? null))),
-        apply('dwell', this.api.dwell(cur).pipe(map((r) => r.avgDwellMinutes ?? null))),
-        apply('occupancy', this.api.occupancy(cur).pipe(map((r) => r.buckets))),
-        apply('demographics', this.api.demographics(cur).pipe(map((r) => r.buckets))),
+        this.fetch('Footfall', this.footfall, api.footfall(current), (r) => r.footfall),
+        this.fetch('Avg Dwell Time', this.dwell, api.dwell(current), (r) => r.avgDwellMinutes),
+        this.fetch('Occupancy', this.occupancy, api.occupancy(current), (r) => r.buckets),
+        this.fetch('Demographics', this.demographics, api.demographics(current), (r) => r.buckets),
       ),
       merge(
-        apply('prevFootfall', this.api.footfall(cmp).pipe(map((r) => r.footfall ?? null))),
-        apply('prevDwell', this.api.dwell(cmp).pipe(map((r) => r.avgDwellMinutes ?? null))),
-        apply('prevOccupancy', this.api.occupancy(prevDay).pipe(map((r) => r.buckets))),
+        this.fetch('Footfall', this.prevFootfall, api.footfall(previous), (r) => r.footfall),
+        this.fetch('Avg Dwell Time', this.prevDwell, api.dwell(previous), (r) => r.avgDwellMinutes),
+        this.fetch('Occupancy', this.prevOccupancy, api.occupancy(previousDay), (r) => r.buckets),
       ),
     ).pipe(finalize(() => this.loading.set(false)));
+  }
+
+  private fetch<R, T>(
+    name: string,
+    target: WritableSignal<Loadable<T>>,
+    request: Observable<R>,
+    pick: (response: R) => T,
+  ): Observable<T | null> {
+    return request.pipe(
+      map(pick),
+      catchError(() => {
+        this.failed.update((names) => [...new Set([...names, name])]);
+        return of(null);
+      }),
+      tap((value) => target.set(value)),
+    );
+  }
+
+  private clear(): void {
+    this.footfall.set(undefined);
+    this.prevFootfall.set(undefined);
+    this.dwell.set(undefined);
+    this.prevDwell.set(undefined);
+    this.occupancy.set(undefined);
+    this.prevOccupancy.set(undefined);
+    this.demographics.set(undefined);
+  }
+
+  // matches by time, not index, so hours without data stay empty
+  private perHour<T extends { utc: number }>(buckets: Loadable<T[]>, pick: (b: T) => number) {
+    return this.hours().map((hour) => {
+      const bucket = buckets?.find((b) => Math.round((b.utc - hour) / HOUR) === 0);
+      return bucket ? round1(pick(bucket)) : null;
+    });
+  }
+
+  private trend(current: Loadable<number>, previous: Loadable<number>) {
+    if (current == null || !previous) return null;
+    const pct = ((current - previous) / previous) * 100;
+    const other = this.ctx.isToday() ? 'yesterday' : 'previous day';
+    if (Math.abs(pct) < 0.5) return { pct: 0, text: `Same as ${other}` };
+    return { pct, text: `${Math.abs(pct).toFixed(0)}% ${pct > 0 ? 'More' : 'Less'} than ${other}` };
   }
 }

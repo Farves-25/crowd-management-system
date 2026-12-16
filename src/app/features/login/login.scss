@@ -19,34 +19,6 @@
   }
 }
 
-.lang {
-  position: absolute;
-  top: 20px;
-  inset-inline-end: 24px;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
-
-  button {
-    width: 32px;
-    height: 32px;
-    border: 0;
-    border-radius: 50%;
-    background: transparent;
-    color: var(--text-2);
-    cursor: pointer;
-    font-size: 14px;
-
-    &.on {
-      background: #47b2b0;
-      color: #fff;
-    }
-  }
-}
-
 .welcome {
   display: flex;
   flex-direction: column;

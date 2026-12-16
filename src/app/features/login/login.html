@@ -1,12 +1,5 @@
 <main class="page">
-  <div class="lang">
-    <button type="button" [class.on]="!direction.rtl()" (click)="direction.set('ltr')" lang="en">
-      En
-    </button>
-    <button type="button" [class.on]="direction.rtl()" (click)="direction.set('rtl')" lang="ar">
-      ع
-    </button>
-  </div>
+  <app-lang-toggle class="absolute end-6 top-5" />
 
   <h1 class="welcome">
     <span>Welcome to the</span>
@@ -19,8 +12,8 @@
       <h2 id="login-title" class="sr-only">Login</h2>
     </header>
 
-    <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
-      @if (reason() === 'expired' || reason() === 'unauthorized') {
+    <form [formRoot]="form">
+      @if (reason()) {
         <div class="banner" role="status">Your session has ended. Please sign in again.</div>
       }
 
@@ -29,20 +22,15 @@
         <input
           id="email"
           type="email"
-          formControlName="email"
+          [formField]="form.email"
           autocomplete="username"
-          required
           [attr.aria-invalid]="invalid('email')"
           aria-describedby="email-err"
         />
       </div>
       @if (invalid('email')) {
         <span id="email-err" class="field-err">
-          {{
-            form.controls.email.hasError('required')
-              ? 'Email is required.'
-              : 'Enter a valid email address.'
-          }}
+          {{ form.email().errors()[0]?.message }}
         </span>
       }
 
@@ -51,9 +39,8 @@
         <input
           id="password"
           [type]="showPassword() ? 'text' : 'password'"
-          formControlName="password"
+          [formField]="form.password"
           autocomplete="current-password"
-          required
           [attr.aria-invalid]="invalid('password')"
           aria-describedby="password-err"
         />
@@ -68,7 +55,7 @@
         </button>
       </div>
       @if (invalid('password')) {
-        <span id="password-err" class="field-err">Password is required.</span>
+        <span id="password-err" class="field-err">{{ form.password().errors()[0]?.message }}</span>
       }
 
       @if (error()) {
@@ -78,8 +65,8 @@
         </div>
       }
 
-      <button class="btn primary submit" type="submit" [disabled]="submitting()">
-        @if (submitting()) {
+      <button class="btn primary submit" type="submit" [disabled]="form().submitting()">
+        @if (form().submitting()) {
           <span class="spinner"></span> Signing in...
         } @else {
           Login

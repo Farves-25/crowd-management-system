@@ -1,8 +1,7 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { Component, input } from '@angular/core';
 
 @Component({
   selector: 'app-logo',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'logo', role: 'img', 'aria-label': 'kloudspot' },
   styles: `
     :host {

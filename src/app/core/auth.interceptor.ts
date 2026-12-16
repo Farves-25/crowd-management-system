@@ -1,26 +1,21 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { catchError, throwError } from 'rxjs';
+import { tap } from 'rxjs';
 import { AuthService } from './auth.service';
 import { API_BASE_URL } from './config';
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
-  const auth = inject(AuthService);
-  const isBackend = req.url.startsWith(API_BASE_URL);
-  const isLogin = req.url.endsWith('/api/auth/login');
+  if (!req.url.startsWith(API_BASE_URL) || req.url.endsWith('/auth/login')) return next(req);
 
-  let request = req;
-  if (isBackend && !isLogin) {
-    const token = auth.token();
-    if (token) request = req.clone({ setHeaders: { Authorization: `Bearer ${token}` } });
-  }
+  const auth = inject(AuthService);
+  const token = auth.token();
+  const request = token ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : req;
 
   return next(request).pipe(
-    catchError((err: unknown) => {
-      if (isBackend && !isLogin && err instanceof HttpErrorResponse && err.status === 401) {
-        auth.logout('unauthorized');
-      }
-      return throwError(() => err);
+    tap({
+      error: (err: HttpErrorResponse) => {
+        if (err.status === 401) auth.logout('unauthorized');
+      },
     }),
   );
 };

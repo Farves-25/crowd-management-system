@@ -1,19 +1,7 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  OnDestroy,
-  OnInit,
-  computed,
-  effect,
-  inject,
-  signal,
-} from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { BidiModule } from '@angular/cdk/bidi';
 import { MatSelectModule } from '@angular/material/select';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { filter, map } from 'rxjs';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { ContextService } from '../../core/context.service';
@@ -22,14 +10,24 @@ import { CrowdAlert } from '../../core/models';
 import { SocketService } from '../../core/socket.service';
 import { formatInZone } from '../../core/time';
 import { Icon } from '../../shared/icon';
+import { initials } from '../../shared/initials';
+import { LangToggle } from '../../shared/lang-toggle';
 import { Logo } from '../../shared/logo';
 
 const OFFLINE_GRACE_MS = 8_000;
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, Logo, MatSelectModule, BidiModule],
-  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    RouterOutlet,
+    RouterLink,
+    RouterLinkActive,
+    Icon,
+    LangToggle,
+    Logo,
+    MatSelectModule,
+    BidiModule,
+  ],
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
   host: { '(document:keydown.escape)': 'closeOverlays()' },
@@ -40,21 +38,15 @@ export class Shell implements OnInit, OnDestroy {
   protected readonly socket = inject(SocketService);
   protected readonly direction = inject(DirectionService);
   private readonly api = inject(ApiService);
-  private readonly router = inject(Router);
+  protected readonly initials = initials;
+  protected readonly formatInZone = formatInZone;
+  private lastFocus: HTMLElement | null = null;
 
   // desktop: icon-only sidebar, mobile: drawer open
   protected readonly collapsed = signal(false);
   protected readonly navOpen = signal(false);
   protected readonly alertsOpen = signal(false);
   protected readonly offline = signal(false);
-
-  private readonly url = toSignal(
-    this.router.events.pipe(
-      filter((e) => e instanceof NavigationEnd),
-      map(() => this.router.url),
-    ),
-    { initialValue: this.router.url },
-  );
 
   protected readonly siteAlerts = computed(() => {
     const siteId = this.ctx.site()?.siteId;
@@ -65,33 +57,14 @@ export class Shell implements OnInit, OnDestroy {
   });
   protected readonly unread = computed(() => this.siteAlerts().some((a) => !a.read));
 
-  protected readonly initials = computed(() => {
-    const n = this.auth.user()?.name ?? '';
-    return (
-      n
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((p) => p[0]!.toUpperCase())
-        .join('') || 'U'
-    );
-  });
-
   constructor() {
-    effect(() => {
-      this.url();
-      this.navOpen.set(false);
-    });
-
     // ignore quick reconnects
-    let offlineTimer: ReturnType<typeof setTimeout> | undefined;
-    effect(() => {
-      const state = this.socket.state();
-      clearTimeout(offlineTimer);
-      if (state === 'connected') this.offline.set(false);
-      else offlineTimer = setTimeout(() => this.offline.set(true), OFFLINE_GRACE_MS);
+    effect((onCleanup) => {
+      this.offline.set(false);
+      if (this.socket.connected()) return;
+      const timer = setTimeout(() => this.offline.set(true), OFFLINE_GRACE_MS);
+      onCleanup(() => clearTimeout(timer));
     });
-    inject(DestroyRef).onDestroy(() => clearTimeout(offlineTimer));
 
     // lock page scroll while the alerts drawer is open, so only its list scrolls;
     // pad by the scrollbar width so the page behind the scrim doesn't shift
@@ -124,8 +97,6 @@ export class Shell implements OnInit, OnDestroy {
     else this.collapsed.update((v) => !v);
   }
 
-  private lastFocus: HTMLElement | null = null;
-
   protected openAlerts(): void {
     this.lastFocus = document.activeElement as HTMLElement | null;
     this.alertsOpen.set(true);
@@ -144,30 +115,7 @@ export class Shell implements OnInit, OnDestroy {
     this.navOpen.set(false);
   }
 
-  private tzFor(a: CrowdAlert): string {
+  protected timezone(a: CrowdAlert): string {
     return this.ctx.sites().find((s) => s.siteId === a.siteId)?.timezone ?? this.ctx.timezone();
-  }
-
-  protected alertDate(a: CrowdAlert): string {
-    return formatInZone(a.ts, this.tzFor(a), 'longDate', 'en-US');
-  }
-
-  protected alertTime(a: CrowdAlert): string {
-    return formatInZone(a.ts, this.tzFor(a), 'hm', 'en-US');
-  }
-
-  protected alertTitle(a: CrowdAlert): string {
-    const who = a.personName ?? 'Visitor';
-    if (a.action === 'entry') return `${who} Entered`;
-    if (a.action === 'exit') return `${who} Exited`;
-    return `${who} - Activity`;
-  }
-
-  protected severityLabel(a: CrowdAlert): string {
-    return a.severity === 'unknown' ? '' : a.severity[0].toUpperCase() + a.severity.slice(1);
-  }
-
-  protected logout(): void {
-    this.auth.logout();
   }
 }
